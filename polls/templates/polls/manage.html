@@ -1,35 +1,40 @@
 {% extends "polls/base.html" %}
+{% load static %}
 {% block title %}{{ presentation.title }} · AgenticX Voice{% endblock %}
 {% block content %}
 <div class="editor-page">
 {% include "polls/_presentation_tabs.html" %}
-<header class="editor-heading editor-hero" data-motion="rise">
-  <div class="editor-title">
-    <a class="back-link" href="{% url 'presentations_list' %}">← My presentations</a>
+<header class="editor-bar" data-motion="rise">
+  <div class="editor-bar-title">
+    <a class="back-link" href="{% url 'presentations_list' %}">← Presentations</a>
     <h1>{{ presentation.title }}</h1>
-    <p class="muted">Build your session, then share <strong class="inline-code">{{ presentation.display_code }}</strong> with your audience.</p>
+    <span class="editor-code">Code <strong class="inline-code">{{ presentation.display_code }}</strong></span>
   </div>
   <nav class="editor-actions" aria-label="Presentation actions">
-    <button class="btn secondary" type="button" id="open-share-modal-btn"><span aria-hidden="true">↗</span> Share</button>
+    <button class="btn secondary" type="button" id="open-share-modal-btn">Share</button>
     <details class="more-menu export-menu">
-      <summary class="btn secondary" aria-label="Export options">⇩ Export</summary>
+      <summary class="btn secondary" aria-label="Export options">Export</summary>
       <div class="more-menu-list" role="menu">
         <a href="{% url 'export_pptx' presentation.pk %}" id="export-pptx-btn" role="menuitem">PowerPoint (.pptx)</a>
         <a href="{% url 'export_csv' presentation.pk %}" role="menuitem">Spreadsheet (.csv)</a>
       </div>
     </details>
     {% if slides %}
-      <a class="btn btn-gold" href="{% url 'present' presentation.pk %}"><span aria-hidden="true">▶</span> Start presenting</a>
+      <a class="btn" href="{% url 'present' presentation.pk %}">Present</a>
     {% else %}
       <span class="btn disabled" aria-disabled="true">Add a question to present</span>
     {% endif %}
   </nav>
 </header>
 
+<div class="editor-tabs" id="editor-tabs" role="tablist" aria-label="Editor panels">
+  <button type="button" role="tab" data-panel="slides" aria-selected="true">Slides</button>
+  <button type="button" role="tab" data-panel="preview" aria-selected="false">Preview</button>
+  <button type="button" role="tab" data-panel="settings" aria-selected="false">Settings</button>
+</div>
 
-
-<div class="editor-layout">
-  <section class="editor-main" aria-labelledby="questions-heading">
+<div class="editor-layout" id="editor-layout" data-panel="slides">
+  <section class="editor-main" id="panel-slides" aria-labelledby="questions-heading">
     <header class="section-heading editor-section-heading">
       <div>
         <span class="eyebrow">YOUR FLOW</span>
@@ -39,7 +44,7 @@
 
     <div id="slides-list" class="slides-list">
       {% for slide in slides %}
-        <article class="card question-card" id="slide-card-{{ slide.pk }}" data-slide-id="{{ slide.pk }}" data-motion="rise">
+        <article class="card question-card" id="slide-card-{{ slide.pk }}" data-slide-id="{{ slide.pk }}" tabindex="0" data-motion="rise">
           <button class="drag-handle" type="button" aria-label="Drag to reorder (or use the arrow buttons)" title="Drag to reorder">⠿</button>
           <div class="question-number">{{ forloop.counter|stringformat:"02d" }}</div>
           <div class="slide-thumb slide-canvas" data-slide-theme="{{ presentation.slide_theme }}" data-type="{{ slide.type }}"{% if presentation.canvas_style %} style="{{ presentation.canvas_style }}"{% endif %}{% if presentation.background_url %} data-bg{% endif %} aria-hidden="true">
@@ -96,63 +101,26 @@
       {% endfor %}
     </div>
 
-    {% if ai_enabled %}
-      <section class="card ai-generate-card" data-motion="rise">
-        <div class="ai-icon" aria-hidden="true">✦</div>
-        <div class="ai-generate-content">
-          <span class="eyebrow">A LITTLE HELP FROM AI</span>
-          <h3>Turn a topic into a conversation</h3>
-          <p class="muted">Draft thoughtful questions in seconds. You can review each one before presenting.</p>
-          <form method="post" action="{% url 'ai_generate' presentation.pk %}" class="ai-generate-form">
-            {% csrf_token %}
-            <label class="sr-only" for="topic">Topic</label>
-            <input type="text" id="topic" name="topic" maxlength="300" required placeholder="e.g. Customer feedback for a mobile app">
-            <div class="ai-form-bottom">
-              <label for="count">Questions</label>
-              <input type="number" id="count" name="count" min="1" max="8" value="5">
-              <button class="btn secondary" type="submit">Generate questions <span aria-hidden="true">↗</span></button>
-            </div>
-          </form>
-        </div>
-      </section>
+  </section>
+
+  <section class="editor-preview" id="panel-preview" aria-label="Slide preview">
+    {% if slides %}
+    <div class="preview-stage slide-canvas" id="preview-stage" data-slide-theme="{{ presentation.slide_theme }}"{% if presentation.canvas_style %} style="{{ presentation.canvas_style }}"{% endif %}{% if presentation.background_url %} data-bg{% endif %}>
+      <span class="preview-type badge" id="preview-type"></span>
+      <h2 id="preview-question"></h2>
+      <ul class="preview-options" id="preview-options"></ul>
+      <p class="preview-hint" id="preview-hint"></p>
+    </div>
+    <div class="preview-bar">
+      <span class="muted" id="preview-count"></span>
+      <button class="btn secondary small" type="button" id="preview-edit">Edit question</button>
+    </div>
+    {% else %}
+    <div class="card empty-questions"><h3>Your audience is waiting for a question.</h3><p class="muted">Add one from the Settings panel, then it appears here.</p></div>
     {% endif %}
   </section>
 
-  <aside class="editor-sidebar" aria-label="Presentation settings and question builder">
-    <details class="card settings-card" id="presentation-settings" data-motion="rise">
-      <summary>
-        <span class="settings-icon" aria-hidden="true">⚙</span>
-        <span><strong>Presentation settings</strong><small>Theme and audience limits</small></span>
-        <span class="summary-chevron" aria-hidden="true">⌄</span>
-      </summary>
-      <form method="post" action="{% url 'presentation_settings' presentation.pk %}" class="settings-form" enctype="multipart/form-data">
-        {% csrf_token %}
-        <p>{{ settings_form.title.label_tag }} {{ settings_form.title }} {{ settings_form.title.errors }}</p>
-        {% include "polls/_theme_picker.html" with selected=settings_form.theme.value field_name="theme" %}
-        <p>{{ settings_form.max_per_ip.label_tag }} {{ settings_form.max_per_ip }} <span class="helptext">{{ settings_form.max_per_ip.help_text }}</span></p>
-        <fieldset class="settings-group">
-          <legend>Branding</legend>
-          <p>{{ settings_form.brand_color.label_tag }} {{ settings_form.brand_color }} <span class="helptext">{{ settings_form.brand_color.help_text }}</span></p>
-          <p class="check-row">{{ settings_form.clear_brand }} <label for="{{ settings_form.clear_brand.id_for_label }}">{{ settings_form.clear_brand.label }}</label></p>
-          <p>{{ settings_form.brand_logo.label_tag }} {{ settings_form.brand_logo }}</p>
-          {% if presentation.brand_logo_url %}<p class="check-row">{{ settings_form.remove_logo }} <label for="{{ settings_form.remove_logo.id_for_label }}">{{ settings_form.remove_logo.label }}</label></p>{% endif %}
-          <p>{{ settings_form.background_image.label_tag }} {{ settings_form.background_image }}</p>
-          {% if presentation.background_url %}<p class="check-row">{{ settings_form.remove_background }} <label for="{{ settings_form.remove_background.id_for_label }}">{{ settings_form.remove_background.label }}</label></p>{% endif %}
-          <p class="check-row">{{ settings_form.rtl }} <label for="{{ settings_form.rtl.id_for_label }}">{{ settings_form.rtl.label }}</label></p>
-        </fieldset>
-        <fieldset class="settings-group">
-          <legend>Self-paced mode</legend>
-          <p class="check-row">{{ settings_form.self_paced }} <label for="{{ settings_form.self_paced.id_for_label }}">{{ settings_form.self_paced.label }}</label></p>
-          <p class="check-row">{{ settings_form.shuffle_options }} <label for="{{ settings_form.shuffle_options.id_for_label }}">{{ settings_form.shuffle_options.label }}</label></p>
-          <p>{{ settings_form.question_limit.label_tag }} {{ settings_form.question_limit }} <span class="helptext">{{ settings_form.question_limit.help_text }}</span></p>
-          {% if presentation.self_paced %}
-            <p class="small-text">Share this link: <a href="{% url 'self_paced' presentation.join_code %}" target="_blank" rel="noopener"><code class="inline-code">{{ request.scheme }}://{{ request.get_host }}{% url 'self_paced' presentation.join_code %}</code></a></p>
-          {% endif %}
-        </fieldset>
-        <button class="btn secondary full-width" type="submit">Save settings</button>
-      </form>
-    </details>
-
+  <aside class="editor-sidebar" id="panel-settings" aria-label="Question type, options and presentation settings">
     <!-- Add Question Form with Dynamic Multi-Option Inputs -->
     <section class="card add-question-card" data-motion="rise">
       <span class="eyebrow">BUILD YOUR FLOW</span>
@@ -208,6 +176,60 @@
       </form>
     </section>
 
+    <details class="card settings-card" id="presentation-settings" data-motion="rise">
+      <summary>
+        <span class="settings-icon" aria-hidden="true">⚙</span>
+        <span><strong>Presentation settings</strong><small>Theme and audience limits</small></span>
+        <span class="summary-chevron" aria-hidden="true">⌄</span>
+      </summary>
+      <form method="post" action="{% url 'presentation_settings' presentation.pk %}" class="settings-form" enctype="multipart/form-data">
+        {% csrf_token %}
+        <p>{{ settings_form.title.label_tag }} {{ settings_form.title }} {{ settings_form.title.errors }}</p>
+        {% include "polls/_theme_picker.html" with selected=settings_form.theme.value field_name="theme" %}
+        <p>{{ settings_form.max_per_ip.label_tag }} {{ settings_form.max_per_ip }} <span class="helptext">{{ settings_form.max_per_ip.help_text }}</span></p>
+        <fieldset class="settings-group">
+          <legend>Branding</legend>
+          <p>{{ settings_form.brand_color.label_tag }} {{ settings_form.brand_color }} <span class="helptext">{{ settings_form.brand_color.help_text }}</span></p>
+          <p class="check-row">{{ settings_form.clear_brand }} <label for="{{ settings_form.clear_brand.id_for_label }}">{{ settings_form.clear_brand.label }}</label></p>
+          <p>{{ settings_form.brand_logo.label_tag }} {{ settings_form.brand_logo }}</p>
+          {% if presentation.brand_logo_url %}<p class="check-row">{{ settings_form.remove_logo }} <label for="{{ settings_form.remove_logo.id_for_label }}">{{ settings_form.remove_logo.label }}</label></p>{% endif %}
+          <p>{{ settings_form.background_image.label_tag }} {{ settings_form.background_image }}</p>
+          {% if presentation.background_url %}<p class="check-row">{{ settings_form.remove_background }} <label for="{{ settings_form.remove_background.id_for_label }}">{{ settings_form.remove_background.label }}</label></p>{% endif %}
+          <p class="check-row">{{ settings_form.rtl }} <label for="{{ settings_form.rtl.id_for_label }}">{{ settings_form.rtl.label }}</label></p>
+        </fieldset>
+        <fieldset class="settings-group">
+          <legend>Self-paced mode</legend>
+          <p class="check-row">{{ settings_form.self_paced }} <label for="{{ settings_form.self_paced.id_for_label }}">{{ settings_form.self_paced.label }}</label></p>
+          <p class="check-row">{{ settings_form.shuffle_options }} <label for="{{ settings_form.shuffle_options.id_for_label }}">{{ settings_form.shuffle_options.label }}</label></p>
+          <p>{{ settings_form.question_limit.label_tag }} {{ settings_form.question_limit }} <span class="helptext">{{ settings_form.question_limit.help_text }}</span></p>
+          {% if presentation.self_paced %}
+            <p class="small-text">Share this link: <a href="{% url 'self_paced' presentation.join_code %}" target="_blank" rel="noopener"><code class="inline-code">{{ request.scheme }}://{{ request.get_host }}{% url 'self_paced' presentation.join_code %}</code></a></p>
+          {% endif %}
+        </fieldset>
+        <button class="btn secondary full-width" type="submit">Save settings</button>
+      </form>
+    </details>
+
+    {% if ai_enabled %}
+      <section class="card ai-generate-card" data-motion="rise">
+        <div class="ai-icon" aria-hidden="true">✦</div>
+        <div class="ai-generate-content">
+          <span class="eyebrow">A LITTLE HELP FROM AI</span>
+          <h3>Turn a topic into a conversation</h3>
+          <p class="muted">Draft thoughtful questions in seconds. You can review each one before presenting.</p>
+          <form method="post" action="{% url 'ai_generate' presentation.pk %}" class="ai-generate-form">
+            {% csrf_token %}
+            <label class="sr-only" for="topic">Topic</label>
+            <input type="text" id="topic" name="topic" maxlength="300" required placeholder="e.g. Customer feedback for a mobile app">
+            <div class="ai-form-bottom">
+              <label for="count">Questions</label>
+              <input type="number" id="count" name="count" min="1" max="8" value="5">
+              <button class="btn secondary" type="submit">Generate questions <span aria-hidden="true">↗</span></button>
+            </div>
+          </form>
+        </div>
+      </section>
+    {% endif %}
     <form method="post" action="{% url 'presentation_delete' presentation.pk %}"
           onsubmit="return confirm('Delete this whole presentation?');" class="danger-zone">
       {% csrf_token %}
@@ -319,6 +341,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{% static 'polls/js/editor-layout.js' %}?v=1" defer></script>
 <script>
   // -------------------------------------------------------------
   // Dynamic Multi-Option Input Builder Helper

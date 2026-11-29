@@ -4,77 +4,38 @@
 
 {% block content %}
 <h1 class="sr-only">Form editor: {{ form.title }}</h1>
-<div id="form-editor-app" class="google-form-editor-shell" style="max-width:880px;margin:0 auto;padding-bottom:120px;"
+<div id="form-editor-app" class="google-form-editor-shell fe-shell"
      data-pk="{{ form.pk }}"
      data-csrf="{{ csrf_token }}"
      data-theme="{{ form.theme }}">
 
-  <!-- TOP STICKY TOOLBAR (Google Forms Style) -->
-  <div class="form-editor-topbar" style="position:sticky;top:0;z-index:100;background:#FFFFFF;border-bottom:1px solid #E2E8F0;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;box-shadow:0 2px 10px rgba(0,0,0,0.03);margin:-16px -16px 24px;">
-    <!-- Left: Title & Save Indicator -->
-    <div class="form-editor-topbar-left" style="display:flex;align-items:center;gap:12px;flex:1;min-width:240px;">
-      <a href="{% url 'forms_dashboard' %}" style="color:#64748B;text-decoration:none;font-size:1.2rem;display:flex;align-items:center;" title="Back to Forms Dashboard">
-        ←
-      </a>
-      <input type="text" id="topbar-title-input" value="{{ form.title }}" placeholder="Untitled form"
-             style="font-size:1.15rem;font-weight:700;color:#14213D;border:none;border-bottom:1.5px solid transparent;background:transparent;padding:4px 6px;outline:none;width:100%;max-width:340px;"
-             onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='transparent';">
-      <span id="save-status-badge" style="font-size:0.75rem;color:#64748B;white-space:nowrap;display:flex;align-items:center;gap:4px;">
-        <span style="color:#0D9488;">✓</span> Saved to cloud
-      </span>
+  <!-- TOP BAR: back, title, save status, panels, import / preview / publish -->
+  <div class="form-editor-topbar fe-topbar">
+    <div class="fe-topbar-left">
+      <a href="{% url 'forms_dashboard' %}" class="fe-back" title="Back to Forms">← Forms</a>
+      <input type="text" id="topbar-title-input" class="fe-title-input" value="{{ form.title }}" placeholder="Untitled form" aria-label="Form title">
+      <span id="save-status-badge" class="fe-save" role="status" aria-live="polite">Saved</span>
     </div>
 
-    <!-- Center Tabs: Questions / Responses / Settings -->
-    <div class="form-editor-topbar-tabs" style="display:flex;gap:4px;background:#F1F5F9;padding:3px;border-radius:10px;">
-      <button type="button" class="tab-btn active" id="tab-questions-btn" onclick="switchEditorTab('questions')"
-              style="padding:6px 16px;border-radius:8px;font-size:0.82rem;font-weight:700;border:none;cursor:pointer;background:#FFFFFF;color:#14213D;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
-        Questions
-      </button>
-      <a href="{% url 'form_responses_view' form.pk %}"
-         style="padding:6px 16px;border-radius:8px;font-size:0.82rem;font-weight:700;text-decoration:none;color:#64748B;display:flex;align-items:center;gap:6px;">
-        Responses <span style="background:#E2E8F0;color:#14213D;padding:1px 6px;border-radius:10px;font-size:0.72rem;">{{ form.responses.count }}</span>
-      </a>
-      <button type="button" class="tab-btn" id="tab-settings-btn" onclick="openSettingsModal()"
-              style="padding:6px 16px;border-radius:8px;font-size:0.82rem;font-weight:700;border:none;cursor:pointer;background:transparent;color:#64748B;">
-        Settings
-      </button>
+    <div class="form-editor-topbar-tabs fe-tabs">
+      <button type="button" class="tab-btn active is-active" id="tab-questions-btn" onclick="switchEditorTab('questions')">Questions</button>
+      <a href="{% url 'form_responses_view' form.pk %}">Responses <span class="fe-count">{{ form.responses.count }}</span></a>
+      <button type="button" class="tab-btn" id="tab-settings-btn" onclick="openSettingsModal()">Settings</button>
     </div>
 
-    <!-- Right Actions: Undo/Redo, Theme, Preview, Share & Publish -->
-    <div class="form-editor-topbar-actions" style="display:flex;align-items:center;gap:6px;">
-      <button type="button" class="btn secondary small" id="topbar-undo-btn" onclick="performUndo()" title="Undo (Ctrl+Z)" style="padding:6px 9px;opacity:0.4;" disabled>
-        ↩ Undo
-      </button>
-      <button type="button" class="btn secondary small" id="topbar-redo-btn" onclick="performRedo()" title="Redo (Ctrl+Y)" style="padding:6px 9px;opacity:0.4;" disabled>
-        ↪ Redo
-      </button>
-      <button type="button" class="btn secondary small" onclick="openThemeModal()" title="Customize Theme" style="padding:6px 10px;">
-        🎨 Theme
-      </button>
-      <button type="button" class="btn secondary small" onclick="openPreviewModal()" title="Preview Form" style="padding:6px 10px;">
-        👁️ Preview
-      </button>
+    <div class="form-editor-topbar-actions fe-actions">
+      <button type="button" class="btn secondary small" id="topbar-undo-btn" onclick="performUndo()" title="Undo (Ctrl+Z)" disabled>Undo</button>
+      <button type="button" class="btn secondary small" id="topbar-redo-btn" onclick="performRedo()" title="Redo (Ctrl+Y)" disabled>Redo</button>
+      <button type="button" class="btn secondary small" onclick="openThemeModal()" title="Customize theme">Theme</button>
+      <button type="button" class="btn secondary small" onclick="openImportModal()" title="Import questions">Import</button>
+      <button type="button" class="btn secondary small" onclick="openPreviewModal()" title="Preview form">Preview</button>
       <button type="button" class="btn small" id="publish-toggle-btn" onclick="openShareModal()"
-              style="{% if form.status == 'published' %}background:#0D9488;color:#FFFFFF;border-color:#0D9488;{% else %}background:#FFB020;color:#14213D;border-color:#FFB020;{% endif %}padding:6px 14px;font-weight:750;font-size:0.85rem;"
-              title="Publish and share form">
-        {% if form.status == 'published' %}● Live · Share ↗{% else %}🚀 Publish & Share{% endif %}
-      </button>
+              {% if form.status == 'published' %}style="background:#0D9488;color:#FFFFFF;border-color:#0D9488;"{% endif %}
+              title="Publish and share form">{% if form.status == 'published' %}Live · Share{% else %}Publish &amp; Share{% endif %}</button>
     </div>
   </div>
 
-  <!-- FLOATING SIDEBAR ACTIONS (Google Forms Style Floating Tool Strip) -->
-  <div id="floating-action-bar" style="position:fixed;right:max(16px, calc((100vw - 880px)/2 - 58px));bottom:40px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:32px;box-shadow:0 8px 24px rgba(20,33,61,0.15);display:flex;flex-direction:column;padding:6px;gap:6px;z-index:90;">
-    <button type="button" onclick="addNewQuestion()" title="Add question" style="width:40px;height:40px;border-radius:50%;border:none;background:#F8FAFC;color:#14213D;font-size:1.2rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s ease;" onmouseover="this.style.background='#FFB020';" onmouseout="this.style.background='#F8FAFC';">
-      ＋
-    </button>
-    <button type="button" onclick="openImportModal()" title="Import questions" style="width:40px;height:40px;border-radius:50%;border:none;background:#F8FAFC;color:#14213D;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s ease;" onmouseover="this.style.background='#FFB020';" onmouseout="this.style.background='#F8FAFC';">
-      📄
-    </button>
-    <button type="button" onclick="addNewSection()" title="Add section" style="width:40px;height:40px;border-radius:50%;border:none;background:#F8FAFC;color:#14213D;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s ease;" onmouseover="this.style.background='#FFB020';" onmouseout="this.style.background='#F8FAFC';">
-      ⚏
-    </button>
-  </div>
-
+  <div class="fe-layout">
   <!-- FORM CONTAINER -->
   <div id="form-structure-container">
     <!-- FORM HEADER CARD -->
@@ -88,7 +49,7 @@
 
       <!-- Quiz Indicator Banner -->
       <div id="quiz-banner" style="{% if not form.is_quiz %}display:none;{% endif %}margin-top:14px;background:#FFFBEB;border:1px solid #FDE68A;padding:8px 12px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-size:0.82rem;color:#92400E;font-weight:700;">🏆 Quiz Mode Active (Total Points: <span id="total-points-display">{{ form.total_quiz_points|default:0 }}</span> pts)</span>
+        <span style="font-size:0.82rem;color:#92400E;font-weight:700;">Quiz mode active (Total Points: <span id="total-points-display">{{ form.total_quiz_points|default:0 }}</span> pts)</span>
         <button type="button" onclick="openSettingsModal('quiz')" style="background:none;border:none;font-size:0.8rem;color:#B45309;font-weight:700;cursor:pointer;text-decoration:underline;">Configure Grading</button>
       </div>
     </div>
@@ -104,6 +65,11 @@
         <span aria-hidden="true">＋</span> Add Question
       </button>
     </div>
+  </div>
+  <div id="floating-action-bar" class="fe-addbar" role="toolbar" aria-label="Add to form">
+    <button type="button" class="btn secondary small" onclick="addNewQuestion()" title="Add question">Add question</button>
+    <button type="button" class="btn secondary small" onclick="addNewSection()" title="Add section">Add section</button>
+  </div>
   </div>
 </div>
 
@@ -312,8 +278,8 @@
 
     <!-- TABS: Link / QR Code / Embed -->
     <div style="display:flex;gap:4px;border-bottom:1px solid #E2E8F0;margin-bottom:16px;">
-      <button type="button" class="share-tab-btn active" id="tab-btn-link" onclick="switchShareTab('link')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid #FFB020;font-size:0.85rem;font-weight:700;color:#14213D;cursor:pointer;">🔗 Share Link</button>
-      <button type="button" class="share-tab-btn" id="tab-btn-qr" onclick="switchShareTab('qr')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid transparent;font-size:0.85rem;font-weight:700;color:#64748B;cursor:pointer;">📱 QR Code</button>
+      <button type="button" class="share-tab-btn active" id="tab-btn-link" onclick="switchShareTab('link')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid #FFB020;font-size:0.85rem;font-weight:700;color:#14213D;cursor:pointer;">Share link</button>
+      <button type="button" class="share-tab-btn" id="tab-btn-qr" onclick="switchShareTab('qr')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid transparent;font-size:0.85rem;font-weight:700;color:#64748B;cursor:pointer;">QR code</button>
       <button type="button" class="share-tab-btn" id="tab-btn-embed" onclick="switchShareTab('embed')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid transparent;font-size:0.85rem;font-weight:700;color:#64748B;cursor:pointer;">&lt;&gt; Embed</button>
     </div>
 
@@ -799,7 +765,7 @@ function updateSectionTitle(sIdx, val) {
 // AutoSave Implementation
 function triggerAutoSave() {
   const badge = document.getElementById('save-status-badge');
-  badge.innerHTML = '<span style="color:#FFB020;">●</span> Saving…';
+  badge.textContent = 'Saving…';
   if (typeof recordHistory === 'function') recordHistory();
 
   clearTimeout(autoSaveTimer);
@@ -1007,7 +973,7 @@ function updateShareModalStatusUi() {
     btn.style.border = '1px solid #CBD5E1';
 
     if (topbarBtn) {
-      topbarBtn.textContent = '● Live · Share ↗';
+      topbarBtn.textContent = 'Live · Share';
       topbarBtn.style.background = '#0D9488';
       topbarBtn.style.color = '#FFFFFF';
       topbarBtn.style.borderColor = '#0D9488';
@@ -1020,13 +986,13 @@ function updateShareModalStatusUi() {
     title.style.color = '#92400E';
     desc.textContent = 'Respondents will see "no longer accepting responses" until published.';
     desc.style.color = '#B45309';
-    btn.textContent = '🚀 Publish Form Now';
+    btn.textContent = 'Publish form now';
     btn.style.background = '#0D9488';
     btn.style.color = '#FFFFFF';
     btn.style.border = 'none';
 
     if (topbarBtn) {
-      topbarBtn.textContent = '🚀 Publish & Share';
+      topbarBtn.textContent = 'Publish & Share';
       topbarBtn.style.background = '#FFB020';
       topbarBtn.style.color = '#14213D';
       topbarBtn.style.borderColor = '#FFB020';
