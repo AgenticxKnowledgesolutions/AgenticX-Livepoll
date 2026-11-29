@@ -26,26 +26,12 @@
       <h2 id="recent-pres-title">Recent presentations</h2>
       <a class="panel-link" href="{% url 'presentations_list' %}">View all →</a>
     </div>
-    <div class="tile-grid">
-      {% for p in recent_presentations %}
-      <article class="tile">
-        <a class="tile-cover" href="{% url 'manage' p.pk %}" aria-label="Open {{ p.title }}">{% include "polls/_deck_thumb.html" with p=p %}</a>
-        <div class="tile-body">
-          <h3><a href="{% url 'manage' p.pk %}">{{ p.title }}</a></h3>
-          <p class="muted">{{ p.slides.count }} question{{ p.slides.count|pluralize }} · {{ p.theme_label }}</p>
-          <div class="tile-actions">
-            <a class="btn secondary small" href="{% url 'manage' p.pk %}">Edit</a>
-            {% if p.slides.count %}<a class="btn small" href="{% url 'present' p.pk %}"><span aria-hidden="true">▶</span> Present</a>{% endif %}
-          </div>
-        </div>
-      </article>
-      {% empty %}
-      <div class="empty-inline">
-        <p class="muted">No presentations yet. Create your first one and invite an audience.</p>
-        <a class="btn" href="{% url 'presentation_create' %}">Create a presentation</a>
-      </div>
-      {% endfor %}
-    </div>
+    {% if recent_presentations %}
+      {% include "polls/_presentation_rows.html" with rows=recent_presentations compact=True %}
+    {% else %}
+      {% url 'presentation_create' as create_url %}
+      {% include "polls/_empty_state.html" with title="No presentations yet" text="Create your first one and invite an audience." url=create_url label="New presentation" %}
+    {% endif %}
   </section>
 
   <div class="two-col">

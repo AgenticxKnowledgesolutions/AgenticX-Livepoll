@@ -3,244 +3,110 @@
 {% block title %}Forms · AgenticX Voice{% endblock %}
 
 {% block content %}
-<div class="forms-dashboard-wrap" style="max-width:1200px;margin:0 auto;padding:24px 16px;">
-  <!-- Header -->
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;margin-bottom:28px;">
+<div class="list-page">
+  <header class="page-header">
     <div>
-      <span style="font-size:0.8rem;letter-spacing:0.08em;font-weight:700;color:#64748B;text-transform:uppercase;">AgenticX Voice · Forms</span>
-      <h1 style="font-size:2rem;color:#14213D;font-weight:800;margin:4px 0 0;">Forms Dashboard</h1>
+      <h1>Forms</h1>
+      <p class="muted">Build a form, share the link, and collect responses.</p>
     </div>
-    <div style="display:flex;gap:12px;align-items:center;">
-      <a href="{% url 'form_create_blank' %}" class="btn" id="btn-create-blank-form">
-        <span aria-hidden="true">＋</span> Blank Form
-      </a>
+    <div class="page-actions">
+      <a href="{% url 'form_create_blank' %}" class="btn" id="btn-create-blank-form">Create form</a>
     </div>
-  </div>
+  </header>
 
-  <!-- Templates Bar -->
-  <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:20px;margin-bottom:32px;box-shadow:0 4px 16px rgba(20,33,61,0.04);">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-      <span style="font-size:0.9rem;font-weight:700;color:#14213D;">Start a new form with templates</span>
-      <span style="font-size:0.8rem;color:#64748B;">Ready-made question presets</span>
-    </div>
-    <div class="forms-templates-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:16px;">
-      <a href="{% url 'form_create_blank' %}" style="display:flex;align-items:center;gap:14px;padding:14px 16px;background:#F8FAFC;border:1.5px dashed #CBD5E1;border-radius:12px;text-decoration:none;color:#14213D;transition:all 0.15s ease;" onmouseover="this.style.borderColor='#FFB020';this.style.background='#FFFBEB';" onmouseout="this.style.borderColor='#CBD5E1';this.style.background='#F8FAFC';">
-        <span style="font-size:1.8rem;background:#FFFFFF;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid #E2E8F0;color:#FFB020;font-weight:bold;">＋</span>
-        <div>
-          <strong style="display:block;font-size:0.95rem;">Blank Form</strong>
-          <span style="font-size:0.78rem;color:#64748B;">Build completely from scratch</span>
-        </div>
-      </a>
-
-      <form method="post" action="{% url 'form_create_from_template' %}" style="margin:0;">
-        {% csrf_token %}
-        <input type="hidden" name="template_id" value="feedback">
-        <button type="submit" style="width:100%;display:flex;align-items:center;gap:14px;padding:14px 16px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;cursor:pointer;text-align:left;color:#14213D;transition:all 0.15s ease;" onmouseover="this.style.borderColor='#FFB020';this.style.background='#FFFBEB';" onmouseout="this.style.borderColor='#E2E8F0';this.style.background='#F8FAFC';">
-          <span style="font-size:1.6rem;background:#FFFFFF;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid #E2E8F0;">⭐</span>
-          <div>
-            <strong style="display:block;font-size:0.95rem;">Customer Feedback</strong>
-            <span style="font-size:0.78rem;color:#64748B;">Rating scale & open feedback</span>
-          </div>
-        </button>
-      </form>
-
-      <form method="post" action="{% url 'form_create_from_template' %}" style="margin:0;">
-        {% csrf_token %}
-        <input type="hidden" name="template_id" value="quiz">
-        <button type="submit" style="width:100%;display:flex;align-items:center;gap:14px;padding:14px 16px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;cursor:pointer;text-align:left;color:#14213D;transition:all 0.15s ease;" onmouseover="this.style.borderColor='#FFB020';this.style.background='#FFFBEB';" onmouseout="this.style.borderColor='#E2E8F0';this.style.background='#F8FAFC';">
-          <span style="font-size:1.6rem;background:#FFFFFF;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid #E2E8F0;">🏆</span>
-          <div>
-            <strong style="display:block;font-size:0.95rem;">Knowledge Quiz</strong>
-            <span style="font-size:0.78rem;color:#64748B;">Auto-grading points & key</span>
-          </div>
-        </button>
-      </form>
-
-      <form method="post" action="{% url 'form_create_from_template' %}" style="margin:0;">
-        {% csrf_token %}
-        <input type="hidden" name="template_id" value="rsvp">
-        <button type="submit" style="width:100%;display:flex;align-items:center;gap:14px;padding:14px 16px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;cursor:pointer;text-align:left;color:#14213D;transition:all 0.15s ease;" onmouseover="this.style.borderColor='#FFB020';this.style.background='#FFFBEB';" onmouseout="this.style.borderColor='#E2E8F0';this.style.background='#F8FAFC';">
-          <span style="font-size:1.6rem;background:#FFFFFF;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid #E2E8F0;">🎟️</span>
-          <div>
-            <strong style="display:block;font-size:0.95rem;">Event RSVP</strong>
-            <span style="font-size:0.78rem;color:#64748B;">Attendance & dietary options</span>
-          </div>
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Filters & Search Bar -->
-  <div class="forms-filter-bar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:20px;">
-    <!-- Status Filter Pills -->
-    <div class="forms-pills-row" style="display:flex;gap:6px;background:#E2E8F0;padding:4px;border-radius:10px;">
-      <a href="?status=all{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}" style="padding:6px 14px;border-radius:7px;font-size:0.82rem;font-weight:700;text-decoration:none;{% if status_filter == 'all' %}background:#FFFFFF;color:#14213D;box-shadow:0 2px 4px rgba(0,0,0,0.06);{% else %}color:#64748B;{% endif %}">
-        Active ({% if active_count is not None %}{{ active_count }}{% else %}{{ forms.count }}{% endif %})
-      </a>
-      <a href="?status=published{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}" style="padding:6px 14px;border-radius:7px;font-size:0.82rem;font-weight:700;text-decoration:none;{% if status_filter == 'published' %}background:#FFFFFF;color:#14213D;box-shadow:0 2px 4px rgba(0,0,0,0.06);{% else %}color:#64748B;{% endif %}">
-        Published
-      </a>
-      <a href="?status=draft{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}" style="padding:6px 14px;border-radius:7px;font-size:0.82rem;font-weight:700;text-decoration:none;{% if status_filter == 'draft' %}background:#FFFFFF;color:#14213D;box-shadow:0 2px 4px rgba(0,0,0,0.06);{% else %}color:#64748B;{% endif %}">
-        Drafts
-      </a>
-      <a href="?status=archived{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}" style="padding:6px 14px;border-radius:7px;font-size:0.82rem;font-weight:700;text-decoration:none;{% if status_filter == 'archived' %}background:#FFFFFF;color:#14213D;box-shadow:0 2px 4px rgba(0,0,0,0.06);{% else %}color:#64748B;{% endif %}">
-        Archived ({% if archived_count is not None %}{{ archived_count }}{% else %}0{% endif %})
-      </a>
-    </div>
-
-    <!-- Search & Sort Controls -->
-    <div class="forms-search-controls" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-      <form method="get" action="." style="display:flex;gap:8px;margin:0;">
+  <section class="list-toolbar" aria-label="Filter and search forms">
+    <nav class="filter-pills" aria-label="Status">
+      <a href="?status=all{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'all' %} class="is-active" aria-current="page"{% endif %}>Active ({% if active_count is not None %}{{ active_count }}{% else %}{{ forms.count }}{% endif %})</a>
+      <a href="?status=published{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'published' %} class="is-active" aria-current="page"{% endif %}>Published</a>
+      <a href="?status=draft{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'draft' %} class="is-active" aria-current="page"{% endif %}>Drafts</a>
+      <a href="?status=archived{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'archived' %} class="is-active" aria-current="page"{% endif %}>Archived ({% if archived_count is not None %}{{ archived_count }}{% else %}0{% endif %})</a>
+    </nav>
+    <div class="toolbar-actions">
+      <form method="get" action="." class="search-input-form" role="search">
         <input type="hidden" name="status" value="{{ status_filter }}">
         <input type="hidden" name="sort" value="{{ sort_by }}">
-        <div style="position:relative;">
-          <input type="text" name="q" value="{{ query }}" placeholder="Search forms…" style="padding:8px 12px 8px 32px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;width:220px;">
-          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#94A3B8;pointer-events:none;">🔍</span>
-        </div>
-        {% if query %}
-          <a href="?status={{ status_filter }}&sort={{ sort_by }}" class="btn secondary small" style="padding:8px 12px;">Clear</a>
-        {% endif %}
+        <input type="search" name="q" value="{{ query }}" placeholder="Search forms" aria-label="Search forms">
+        <button class="btn secondary" type="submit">Search</button>
+        {% if query %}<a href="?status={{ status_filter }}&sort={{ sort_by }}" class="btn secondary">Clear</a>{% endif %}
       </form>
-
-      <div style="display:flex;align-items:center;gap:6px;">
-        <label for="sort-select" style="font-size:0.82rem;color:#64748B;font-weight:600;">Sort:</label>
-        <select id="sort-select" onchange="location.href='?status={{ status_filter }}&q={{ query }}&sort=' + this.value;" style="padding:7px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.82rem;background:#FFFFFF;color:#14213D;">
-          <option value="updated"{% if sort_by == 'updated' %} selected{% endif %}>Last modified</option>
-          <option value="created"{% if sort_by == 'created' %} selected{% endif %}>Date created</option>
-          <option value="name"{% if sort_by == 'name' %} selected{% endif %}>Title (A-Z)</option>
-        </select>
-      </div>
+      
+      <select id="sort-select" class="select-control" aria-label="Sort forms" onchange="location.href='?status={{ status_filter }}&q={{ query }}&sort=' + this.value;">
+        <option value="updated"{% if sort_by == 'updated' %} selected{% endif %}>Last modified</option>
+        <option value="created"{% if sort_by == 'created' %} selected{% endif %}>Date created</option>
+        <option value="name"{% if sort_by == 'name' %} selected{% endif %}>Title (A-Z)</option>
+      </select>
     </div>
-  </div>
+  </section>
 
-  <!-- Forms Grid -->
+  <details class="template-details">
+    <summary class="btn secondary">Start from a template</summary>
+    <div class="template-options">
+      <a class="template-option" href="{% url 'form_create_blank' %}"><strong>Blank form</strong><span>Build completely from scratch</span></a>
+      <form method="post" action="{% url 'form_create_from_template' %}">{% csrf_token %}<input type="hidden" name="template_id" value="feedback"><button type="submit" class="template-option"><strong>Customer feedback</strong><span>Rating scale and open feedback</span></button></form>
+      <form method="post" action="{% url 'form_create_from_template' %}">{% csrf_token %}<input type="hidden" name="template_id" value="quiz"><button type="submit" class="template-option"><strong>Knowledge quiz</strong><span>Auto-grading points and answer key</span></button></form>
+      <form method="post" action="{% url 'form_create_from_template' %}">{% csrf_token %}<input type="hidden" name="template_id" value="rsvp"><button type="submit" class="template-option"><strong>Event RSVP</strong><span>Attendance and dietary options</span></button></form>
+    </div>
+  </details>
+
+  <section class="card list-card" aria-label="Your forms">
   {% if forms %}
-    <div class="forms-card-grid" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(320px, 1fr));gap:20px;">
+    <div class="table-wrap allow-menu">
+    <table class="data-table">
+      <thead>
+        <tr><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Responses</th><th scope="col">Modified</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+      </thead>
+      <tbody>
       {% for f in forms %}
-        <div class="form-card" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:20px;box-shadow:0 4px 14px rgba(20,33,61,0.04);display:flex;flex-direction:column;justify-content:space-between;transition:transform 0.15s ease, box-shadow 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 8px 24px rgba(20,33,61,0.08)';" onmouseout="this.style.transform='none';this.style.boxShadow='0 4px 14px rgba(20,33,61,0.04)';">
-          <div>
-            <!-- Card Top Bar: Status and Badges -->
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;">
-              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                {% if f.status == 'published' %}
-                  <span style="background:rgba(13,148,136,0.12);color:#0D9488;font-size:0.75rem;font-weight:700;padding:3px 8px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;">
-                    <span style="width:6px;height:6px;border-radius:50%;background:#0D9488;"></span> Published
-                  </span>
-                {% elif f.status == 'draft' %}
-                  <span style="background:#F1F5F9;color:#64748B;font-size:0.75rem;font-weight:700;padding:3px 8px;border-radius:6px;">Draft</span>
-                {% elif f.status == 'archived' %}
-                  <span style="background:#FEF2F2;color:#EF4444;font-size:0.75rem;font-weight:700;padding:3px 8px;border-radius:6px;">Archived</span>
-                {% endif %}
-
-                {% if f.is_quiz %}
-                  <span style="background:rgba(255,176,32,0.18);color:#B45309;font-size:0.75rem;font-weight:700;padding:3px 8px;border-radius:6px;">Quiz</span>
-                {% endif %}
-              </div>
-
-              <!-- Responses Count Pill -->
-              <a href="{% url 'form_responses_view' f.pk %}" style="text-decoration:none;background:#F8FAFC;border:1px solid #E2E8F0;color:#14213D;font-size:0.78rem;font-weight:700;padding:3px 8px;border-radius:12px;display:inline-flex;align-items:center;gap:4px;" title="View responses">
-                📊 {{ f.responses.count }} response{{ f.responses.count|pluralize }}
-              </a>
-            </div>
-
-            <!-- Title & Description -->
-            <h3 style="font-size:1.15rem;font-weight:800;color:#14213D;margin:0 0 6px;line-height:1.4;">
-              <a href="{% url 'form_editor' f.pk %}" style="color:inherit;text-decoration:none;" onmouseover="this.style.color='#FFB020';" onmouseout="this.style.color='#14213D';">
-                {{ f.title }}
-              </a>
-            </h3>
-            <p style="font-size:0.85rem;color:#64748B;margin:0 0 16px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
-              {{ f.description|default:"No description provided." }}
-            </p>
-          </div>
-
-          <!-- Card Bottom Bar: Date & Actions -->
-          <div style="border-top:1px solid #F1F5F9;padding-top:14px;margin-top:10px;">
-            <div style="font-size:0.75rem;color:#94A3B8;margin-bottom:12px;">
-              Modified {{ f.updated_at|date:"M d, Y · H:i" }}
-            </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <div class="form-card-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <a href="{% url 'form_editor' f.pk %}" class="btn small" style="padding:6px 12px;font-size:0.82rem;">
-                  Edit
-                </a>
-                <form method="post" action="{% url 'form_toggle_publish' f.pk %}" style="margin:0;display:inline;">
-                  {% csrf_token %}
-                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                  {% if f.status == 'published' %}
-                    <button type="submit" class="btn secondary small" style="padding:6px 10px;font-size:0.82rem;color:#0D9488;border-color:#0D9488;" title="Form is Published. Click to switch to Draft.">
-                      Published ✓
-                    </button>
-                  {% else %}
-                    <button type="submit" class="btn small" style="padding:6px 10px;font-size:0.82rem;background:#FFB020;color:#14213D;border-color:#FFB020;" title="Click to Publish form">
-                      Publish
-                    </button>
-                  {% endif %}
-                </form>
-                <a href="{% url 'public_form_view' f.share_code %}" target="_blank" rel="noopener" class="btn secondary small" style="padding:6px 10px;font-size:0.82rem;" title="Preview/Fill Form">
-                  Preview ↗
-                </a>
-                <button type="button" class="btn secondary small" style="padding:6px 10px;font-size:0.82rem;" onclick="openShareModal('{{ f.title|escapejs }}', '{{ request.scheme }}://{{ request.get_host }}{% url 'public_form_view' f.share_code %}');" title="Share Form">
-                  Share
-                </button>
-              </div>
-
-              <!-- More Dropdown / Options Menu -->
-              <div style="position:relative;display:inline-block;">
-                <button type="button" class="btn secondary small" style="padding:6px 8px;font-size:0.9rem;" onclick="toggleMenu('menu-{{ f.pk }}', event)" aria-label="More options">
-                  ⋮
-                </button>
-                <div id="menu-{{ f.pk }}" class="form-card-menu" style="display:none;position:absolute;right:0;bottom:100%;margin-bottom:6px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;box-shadow:0 8px 24px rgba(20,33,61,0.12);width:160px;z-index:50;padding:6px 0;">
-                  <form method="post" action="{% url 'form_toggle_publish' f.pk %}" style="margin:0;">
-                    {% csrf_token %}
-                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                    <button type="submit" style="width:100%;text-align:left;background:none;border:none;padding:8px 14px;font-size:0.82rem;color:#14213D;cursor:pointer;">
-                      {% if f.status == 'published' %}⏸️ Unpublish (Draft){% else %}🚀 Publish Form{% endif %}
-                    </button>
-                  </form>
-                  <button type="button" style="width:100%;text-align:left;background:none;border:none;padding:8px 14px;font-size:0.82rem;color:#14213D;cursor:pointer;" onclick="openRenameModal({{ f.pk }}, '{{ f.title|escapejs }}')">
-                    ✏️ Rename
-                  </button>
-                  <form method="post" action="{% url 'form_duplicate' f.pk %}" style="margin:0;">
-                    {% csrf_token %}
-                    <button type="submit" style="width:100%;text-align:left;background:none;border:none;padding:8px 14px;font-size:0.82rem;color:#14213D;cursor:pointer;">
-                      📑 Duplicate
-                    </button>
-                  </form>
-                  <form method="post" action="{% url 'form_toggle_archive' f.pk %}" style="margin:0;">
-                    {% csrf_token %}
-                    <button type="submit" style="width:100%;text-align:left;background:none;border:none;padding:8px 14px;font-size:0.82rem;color:#14213D;cursor:pointer;">
-                      {% if f.status == 'archived' %}📂 Restore{% else %}📦 Archive{% endif %}
-                    </button>
-                  </form>
-                  <div style="border-top:1px solid #F1F5F9;margin:4px 0;"></div>
-                  <button type="button" style="width:100%;text-align:left;background:none;border:none;padding:8px 14px;font-size:0.82rem;color:#EF4444;cursor:pointer;" onclick="openDeleteModal({{ f.pk }}, '{{ f.title|escapejs }}')">
-                    🗑️ Delete
-                  </button>
-                </div>
+        <tr>
+          <td data-label="Title"><div class="cell-title">
+            <span class="row-title">
+              <a href="{% url 'form_editor' f.pk %}">{{ f.title }}</a>
+              <small class="muted">{{ f.description|default:"No description provided."|truncatechars:90 }}</small>
+            </span></div>
+          </td>
+          <td data-label="Status">
+            <span class="badge {% if f.status == 'published' %}ok{% endif %}">{{ f.get_status_display }}</span>
+            {% if f.is_quiz %}<span class="badge gold">Quiz</span>{% endif %}
+          </td>
+          <td data-label="Responses"><a href="{% url 'form_responses_view' f.pk %}" title="View responses">{{ f.responses.count }}</a></td>
+          <td data-label="Modified">{{ f.updated_at|date:"j M Y" }}</td>
+          <td><div class="cell-actions form-card-actions">
+            <a href="{% url 'form_editor' f.pk %}" class="btn secondary btn-navy small">Edit</a>
+            <form method="post" action="{% url 'form_toggle_publish' f.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              {% if f.status == 'published' %}
+                <button type="submit" class="btn secondary small" title="Published. Click to switch to Draft.">Unpublish</button>
+              {% else %}
+                <button type="submit" class="btn secondary small" title="Click to publish">Publish</button>
+              {% endif %}
+            </form>
+            <a href="{% url 'public_form_view' f.share_code %}" target="_blank" rel="noopener" class="btn secondary small">Preview</a>
+            <button type="button" class="btn secondary small" onclick="openShareModal('{{ f.title|escapejs }}', '{{ request.scheme }}://{{ request.get_host }}{% url 'public_form_view' f.share_code %}');">Share</button>
+            <div class="row-menu-wrap">
+              <button type="button" class="btn secondary small" onclick="toggleMenu('menu-{{ f.pk }}', event)" aria-haspopup="true" aria-label="More options for {{ f.title }}">More</button>
+              <div id="menu-{{ f.pk }}" class="form-card-menu" role="menu">
+                <button type="button" role="menuitem" onclick="openRenameModal({{ f.pk }}, '{{ f.title|escapejs }}')">Rename</button>
+                <form method="post" action="{% url 'form_duplicate' f.pk %}">{% csrf_token %}<button type="submit" role="menuitem">Duplicate</button></form>
+                <form method="post" action="{% url 'form_toggle_archive' f.pk %}">{% csrf_token %}<button type="submit" role="menuitem">{% if f.status == 'archived' %}Restore{% else %}Archive{% endif %}</button></form>
+                <button type="button" role="menuitem" class="is-danger" onclick="openDeleteModal({{ f.pk }}, '{{ f.title|escapejs }}')">Delete</button>
               </div>
             </div>
-          </div>
-        </div>
+          </div></td>
+        </tr>
       {% endfor %}
+      </tbody>
+    </table>
     </div>
   {% else %}
-    <div style="background:#FFFFFF;border:1.5px dashed #CBD5E1;border-radius:16px;padding:60px 20px;text-align:center;margin-top:20px;">
-      <div style="font-size:3rem;margin-bottom:12px;">📋</div>
-      <h3 style="font-size:1.3rem;color:#14213D;margin-bottom:6px;">No forms found</h3>
-      <p style="color:#64748B;font-size:0.9rem;max-width:440px;margin:0 auto 20px;">
-        {% if query %}
-          No forms matched your search "{{ query }}". Try searching for another keyword.
-        {% else %}
-          You haven't created any forms in this view yet. Start by creating a blank form or pick a template above!
-        {% endif %}
-      </p>
-      <a href="{% url 'form_create_blank' %}" class="btn">
-        <span aria-hidden="true">＋</span> Create a Blank Form
-      </a>
-    </div>
+    {% url 'form_create_blank' as create_url %}
+    {% if query %}
+      {% include "polls/_empty_state.html" with title="No forms found" text="No forms matched your search. Try another keyword." url=create_url label="Create form" %}
+    {% else %}
+      {% include "polls/_empty_state.html" with title="No forms in this view yet" text="Start with a blank form or pick a template." url=create_url label="Create form" %}
+    {% endif %}
   {% endif %}
+  </section>
 </div>
 
 <!-- Modal: Rename Form -->

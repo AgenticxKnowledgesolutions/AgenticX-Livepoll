@@ -1,138 +1,69 @@
 {% extends "polls/base.html" %}
 {% block title %}My presentations · AgenticX Voice{% endblock %}
 {% block content %}
-<div class="dashboard-page">
-<header class="page-heading dashboard-hero" data-motion="rise">
+<div class="list-page">
+<header class="page-header" data-motion="rise">
   <div>
-    <span class="eyebrow">YOUR WORKSPACE · OVERVIEW</span>
-    <h1>My presentations</h1>
+    <h1>Presentations</h1>
     <p class="muted">Create a session, invite your audience, and turn their responses into action.</p>
   </div>
-  <div class="dashboard-hero-actions">
-    <button class="btn secondary" type="button" id="open-ai-generator-btn"><span aria-hidden="true">✨</span> Generate with AI</button>
-    <form class="import-form" method="post" action="{% url 'presentation_import' %}" enctype="multipart/form-data">
-      {% csrf_token %}
-      <input type="file" id="import-file" name="file" accept=".pptx" hidden required>
-      <label class="btn secondary" for="import-file" tabindex="0" role="button" id="import-label"><span aria-hidden="true">⇧</span> Import PowerPoint</label>
-    </form>
-    <a class="btn secondary" href="#templates-section"><span aria-hidden="true">✦</span> Browse templates</a>
-    <a class="btn" href="{% url 'presentation_create' %}"><span aria-hidden="true">＋</span> New blank presentation</a>
+  <div class="page-actions">
+    <a class="btn" href="{% url 'presentation_create' %}">New presentation</a>
   </div>
 </header>
 
-<section class="dashboard-summary" aria-label="Workspace summary" data-motion="rise">
-  <article data-motion="rise"><span class="summary-icon" aria-hidden="true">▤</span><div><strong data-countup="{{ presentations|length }}">{{ presentations|length }}</strong><span>Presentation{{ presentations|length|pluralize }}</span></div></article>
-  <article data-motion="rise"><span class="summary-icon" aria-hidden="true">✦</span><div><strong data-countup="{{ templates|length }}">{{ templates|length }}</strong><span>Ready-to-use templates</span></div></article>
-  <article><span class="summary-icon" aria-hidden="true">↗</span><div><strong>Live</strong><span>Audience responses in real time</span></div></article>
-</section>
-
-<section class="dashboard-search-wrap" data-motion="rise">
+<section class="list-toolbar" data-motion="rise" aria-label="Search and create">
   <form method="get" action="{% url 'presentations_list' %}" class="search-input-form" role="search">
-    <span class="search-mark" aria-hidden="true">⌕</span>
-    <input type="search" name="q" value="{{ search_query }}" placeholder="Search presentations by title..." aria-label="Search presentations">
+    <input type="search" name="q" value="{{ search_query }}" placeholder="Search presentations" aria-label="Search presentations">
     <button class="btn secondary" type="submit">Search</button>
-    {% if search_query %}
-      <a class="btn secondary" href="{% url 'presentations_list' %}">Clear</a>
-    {% endif %}
+    {% if search_query %}<a class="btn secondary" href="{% url 'presentations_list' %}">Clear</a>{% endif %}
   </form>
-</section>
-
-<!-- AI Presentation Generator Banner -->
-<section class="card ai-generator-banner" data-motion="rise" style="border-radius:18px;padding:22px 24px;margin-bottom:28px;">
-  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;">
-    <div style="max-width:620px;">
-      <span class="eyebrow gold">✨ INSTANT AI CREATOR</span>
-      <h2 style="font-size:1.35rem;margin:6px 0 8px;color:var(--text);">Draft an interactive session in 5 seconds</h2>
-      <p class="muted" style="margin:0;font-size:0.92rem;line-height:1.5;">Type any topic (e.g. <em>"Sprint Retrospective"</em>, <em>"Team Quiz"</em>, <em>"Product Feedback"</em>) and we'll draft polls, scales, and quizzes ready to present.</p>
-    </div>
-    <div>
-      <button class="btn btn-gold" type="button" id="banner-ai-generator-btn">
-        <span aria-hidden="true">✨</span> Generate with AI
-      </button>
-    </div>
+  <div class="toolbar-actions">
+    <button class="btn secondary" type="button" id="open-ai-generator-btn">Generate with AI</button>
+    <form class="import-form" method="post" action="{% url 'presentation_import' %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <input type="file" id="import-file" name="file" accept=".pptx" hidden required>
+      <label class="btn secondary" for="import-file" tabindex="0" role="button" id="import-label">Import PowerPoint</label>
+    </form>
+    <button class="btn secondary" type="button" id="toggle-templates" aria-expanded="false" aria-controls="templates-section">Templates</button>
   </div>
 </section>
 
-<!-- Templates Showcase -->
-<section class="templates-showcase" id="templates-section" aria-labelledby="templates-title" data-motion="rise">
+<section class="card list-card" data-motion="rise" aria-label="Your presentations">
+  {% if presentations %}
+    {% include "polls/_presentation_rows.html" with rows=presentations compact=False %}
+  {% else %}
+    {% if search_query %}
+      {% url 'presentations_list' as all_url %}
+      {% include "polls/_empty_state.html" with title="No presentations match your search" text="Try another title." url=all_url label="Show all presentations" %}
+    {% else %}
+      {% url 'presentation_create' as create_url %}
+      {% include "polls/_empty_state.html" with title="No presentations yet" text="Create a presentation, invite your audience, and watch ideas come to life in real time." url=create_url label="New presentation" %}
+    {% endif %}
+  {% endif %}
+</section>
+
+<section class="templates-showcase" id="templates-section" aria-labelledby="templates-title" hidden>
   <div class="templates-showcase-header">
-    <div>
-      <span class="eyebrow">READY TO GO</span>
-      <h2 id="templates-title" style="font-size:1.25rem;margin:4px 0;">Start from a template</h2>
-    </div>
-    <span class="muted" style="font-size:.82rem;">1-click presentation creation</span>
+    <h2 id="templates-title">Start from a template</h2>
+    <button class="btn secondary small" type="button" id="banner-ai-generator-btn">Generate with AI</button>
   </div>
   <div class="templates-grid">
     {% for t in templates %}
       <article class="template-card" data-theme="{{ t.theme }}">
         <div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <span class="badge {% if t.id == 'pub_trivia' %}gold{% endif %}">{{ t.category }}</span>
-            <span class="badge ok" style="font-size:0.7rem;">{{ t.slides|length }} interactive slides</span>
-          </div>
+          <span class="badge">{{ t.category }}</span>
           <h4>{{ t.title }}</h4>
           <p>{{ t.description }}</p>
+          <small class="muted">{{ t.slides|length }} slides</small>
         </div>
         <form method="post" action="{% url 'template_create' t.id %}">
           {% csrf_token %}
-          <button class="btn secondary small full-width" type="submit">
-            <span aria-hidden="true">＋</span> Use this template
-          </button>
+          <button class="btn secondary small full-width" type="submit">Use this template</button>
         </form>
       </article>
     {% endfor %}
   </div>
-</section>
-
-<section class="section-heading dashboard-presentations-heading" data-motion="rise">
-  <div>
-    <span class="eyebrow">YOUR PRESENTATIONS</span>
-    <h2>All presentations <span class="count-badge">{{ presentations|length }}</span></h2>
-  </div>
-</section>
-
-<section class="presentation-grid dashboard-presentation-grid" aria-label="Your presentations">
-  {% for p in presentations %}
-    <article class="card presentation-card" data-theme="{{ p.slide_theme }}" data-motion="rise">
-      <a class="presentation-cover" href="{% url 'manage' p.pk %}" tabindex="-1" aria-hidden="true">{% include "polls/_deck_thumb.html" with p=p %}</a>
-      <div class="presentation-card-top">
-        <span class="badge">{{ p.theme_label }}</span>
-      </div>
-      <h2><a href="{% url 'manage' p.pk %}">{{ p.title }}</a></h2>
-      <p class="muted">{{ p.slides.count }} question{{ p.slides.count|pluralize }}</p>
-      <div class="join-code-line">
-        <span>JOIN CODE</span>
-        <strong class="display-code-text">{{ p.display_code }}</strong>
-      </div>
-      <div class="card-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <a class="btn secondary small" href="{% url 'manage' p.pk %}">Edit</a>
-        <a class="btn small" href="{% url 'present' p.pk %}"><span aria-hidden="true">▶</span> Present</a>
-        <form method="post" action="{% url 'presentation_duplicate' p.pk %}" style="display:inline;">
-          {% csrf_token %}
-          <button class="icon-button" type="submit" title="Duplicate presentation" aria-label="Duplicate presentation">⧉</button>
-        </form>
-        <button class="icon-button share-trigger-btn" type="button"
-                data-code="{{ p.display_code }}"
-                data-raw-code="{{ p.join_code }}"
-                data-title="{{ p.title }}"
-                data-url="{% url 'audience' p.join_code %}"
-                data-qr="{% url 'qr' p.pk %}"
-                title="Share presentation" aria-label="Share presentation">↗</button>
-      </div>
-    </article>
-  {% empty %}
-    <div class="card empty-state" data-motion="rise" style="grid-column: 1 / -1;">
-      <div class="empty-illustration" aria-hidden="true"><span>?</span><i></i><b></b></div>
-      <span class="eyebrow">A blank canvas</span>
-      <h2>{% if search_query %}No presentations match "{{ search_query }}"{% else %}Your first big question starts here.{% endif %}</h2>
-      <p class="muted">Create a presentation, invite your audience, and watch ideas come to life in real time.</p>
-      {% if search_query %}
-        <a class="btn" href="{% url 'presentations_list' %}">Show all presentations</a>
-      {% else %}
-        <a class="btn" href="{% url 'presentation_create' %}">Create a presentation <span aria-hidden="true">→</span></a>
-      {% endif %}
-    </div>
-  {% endfor %}
 </section>
 
 <!-- Share Modal -->
@@ -225,6 +156,7 @@
 
 {% block scripts %}
 <script>
+(function(){var tb=document.getElementById("toggle-templates"),ts=document.getElementById("templates-section");if(tb&&ts){var open=function(){ts.hidden=false;tb.setAttribute("aria-expanded","true");ts.scrollIntoView({behavior:"smooth",block:"start"});};tb.addEventListener("click",function(){if(ts.hidden){open();}else{ts.hidden=true;tb.setAttribute("aria-expanded","false");}});if(location.hash==="#templates-section"){open();}}})();
 (function(){var f=document.getElementById("import-file"),l=document.getElementById("import-label");
 if(!f)return;f.addEventListener("change",function(){if(f.files.length)f.form.submit();});
 l.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();f.click();}});})();

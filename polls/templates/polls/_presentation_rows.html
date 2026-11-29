@@ -1,0 +1,36 @@
+{# Shared presentation table. Pass compact=True for the dashboard (fewer actions). #}
+<div class="table-wrap">
+<table class="data-table">
+  <thead>
+    <tr><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Slides</th><th scope="col">Created</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+  </thead>
+  <tbody>
+  {% for p in rows %}
+    <tr>
+      <td data-label="Title"><div class="cell-title">
+        <a class="row-thumb" href="{% url 'manage' p.pk %}" tabindex="-1" aria-hidden="true">{% include "polls/_deck_thumb.html" with p=p %}</a>
+        <span class="row-title"><a href="{% url 'manage' p.pk %}">{{ p.title }}</a><small class="muted">Code {{ p.display_code }}</small></span></div>
+      </td>
+      <td data-label="Status"><span class="badge {% if p.session_status == 'live' %}ok{% endif %}">{{ p.get_session_status_display }}</span></td>
+      <td data-label="Slides">{{ p.slides.count }}</td>
+      <td data-label="Created">{{ p.created_at|date:"j M Y" }}</td>
+      <td><div class="cell-actions">
+        {% if p.slides.count %}<a class="btn secondary btn-navy small" href="{% url 'present' p.pk %}">Present</a>{% endif %}
+        <a class="btn secondary small" href="{% url 'manage' p.pk %}">Edit</a>
+        {% if not compact %}
+        <form method="post" action="{% url 'presentation_duplicate' p.pk %}">{% csrf_token %}
+          <button class="btn secondary small" type="submit">Duplicate</button>
+        </form>
+        <button class="btn secondary small share-trigger-btn" type="button"
+                data-code="{{ p.display_code }}" data-raw-code="{{ p.join_code }}" data-title="{{ p.title }}"
+                data-url="{% url 'audience' p.join_code %}" data-qr="{% url 'qr' p.pk %}">Share</button>
+        <form method="post" action="{% url 'presentation_delete' p.pk %}" onsubmit="return confirm('Delete this presentation and all its responses? This cannot be undone.');">{% csrf_token %}
+          <button class="btn secondary danger-outline small" type="submit">Delete</button>
+        </form>
+        {% endif %}
+      </div></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

@@ -1,0 +1,6 @@
+{# Shared empty state: title, text, optional url + label (one action). #}
+<div class="empty-card" role="status">
+  <h2>{{ title }}</h2>
+  {% if text %}<p class="muted">{{ text }}</p>{% endif %}
+  {% if url %}<a class="btn" href="{{ url }}">{{ label }}</a>{% endif %}
+</div>
