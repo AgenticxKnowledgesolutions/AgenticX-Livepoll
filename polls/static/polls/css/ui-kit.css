@@ -727,6 +727,10 @@ table { max-width: 100%; }
 .preview-hint { margin: 0; font-size: .95rem; opacity: .85; }
 .preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 @media (max-width: 1100px) {
+  .editor-layout { grid-template-columns: 230px minmax(0, 1fr) 300px; gap: 12px; }
+  .preview-stage { min-height: 260px; padding: 20px; }
+}
+@media (max-width: 820px) {
   .editor-tabs { display: flex; gap: 4px; padding: 4px; background: #E3DDE0; border-radius: var(--ux-r-sm); margin-bottom: 12px; }
   .editor-tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-weight: 800; color: var(--ux-muted); cursor: pointer; }
   .editor-tabs button[aria-selected="true"] { background: #fff; color: var(--ux-navy); box-shadow: var(--ux-shadow-sm); }
@@ -736,8 +740,8 @@ table { max-width: 100%; }
   .editor-layout.is-enhanced[data-panel="slides"] > .editor-preview, .editor-layout.is-enhanced[data-panel="slides"] > .editor-sidebar,
   .editor-layout.is-enhanced[data-panel="preview"] > .editor-main, .editor-layout.is-enhanced[data-panel="preview"] > .editor-sidebar,
   .editor-layout.is-enhanced[data-panel="settings"] > .editor-main, .editor-layout.is-enhanced[data-panel="settings"] > .editor-preview { display: none; }
-  .preview-stage { min-height: 260px; padding: 20px; }
 }
+.add-slide-btn { width: 100%; margin-top: 8px; }
 @media (max-width: 720px) { .editor-bar .editor-actions { width: 100%; } .editor-bar .editor-actions > * { flex: 1 1 0; } .editor-bar .editor-actions .btn, .editor-bar .export-menu summary { width: 100%; justify-content: center; } }
 
 

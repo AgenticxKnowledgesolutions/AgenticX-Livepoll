@@ -100,6 +100,7 @@
         </div>
       {% endfor %}
     </div>
+    <button class="btn secondary add-slide-btn" type="button" id="add-slide-btn">Add slide</button>
 
   </section>
 
@@ -116,7 +117,7 @@
       <button class="btn secondary small" type="button" id="preview-edit">Edit question</button>
     </div>
     {% else %}
-    <div class="card empty-questions"><h3>Your audience is waiting for a question.</h3><p class="muted">Add one from the Settings panel, then it appears here.</p></div>
+    <div class="card empty-questions"><h3>Your audience is waiting for a question.</h3><p class="muted">Add your first question and it appears here.</p></div>
     {% endif %}
   </section>
 
@@ -341,7 +342,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'polls/js/editor-layout.js' %}?v=1" defer></script>
+<script src="{% static 'polls/js/editor-layout.js' %}?v=2" defer></script>
 <script>
   // -------------------------------------------------------------
   // Dynamic Multi-Option Input Builder Helper

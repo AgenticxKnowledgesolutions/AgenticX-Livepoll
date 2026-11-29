@@ -87,5 +87,12 @@
     t.addEventListener("click", function () { setPanel(t.dataset.panel); });
   });
 
+  var addBtn = document.getElementById("add-slide-btn");
+  if (addBtn) addBtn.addEventListener("click", function () {
+    setPanel("settings");
+    var q = document.getElementById("id_question");
+    if (q) { q.scrollIntoView({ block: "center" }); q.focus(); }
+  });
+
   ensureSelection();
 })();
