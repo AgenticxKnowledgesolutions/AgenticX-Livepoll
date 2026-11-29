@@ -138,7 +138,7 @@
     <button class="btn secondary" id="dock-timer" type="button">Timer</button>
       <div class="dock-counts">
         <span class="stage-presence"><span class="presence-dot"></span><strong id="presence-count">1</strong> in room</span>
-        <span class="stage-votes"><span class="live-pulse"></span><strong id="vote-total">0</strong> <span>answer<span id="vote-plural">s</span></span></span>
+        <span class="stage-votes"><span class="live-pulse"></span><strong id="vote-total">0</strong> <span><span id="vote-noun">answer</span><span id="vote-plural">s</span></span></span>
       </div>
   </nav>
 <script>
@@ -223,5 +223,5 @@
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'polls/js/vendor/chart.umd.min.js' %}"></script>
-<script src="{% static 'polls/js/present.js' %}?v=4"></script>
+<script src="{% static 'polls/js/present.js' %}?v=5"></script>
 {% endblock %}

@@ -819,3 +819,14 @@ table { max-width: 100%; }
 .audience-board > * { flex: none; }
 .audience-board .leaderboard { margin: 0 0 4px; padding: 0; }
 .audience-board-you { position: static; margin-top: 12px; }
+
+/* Presenter on phones: smaller slide title, rectangular compact toolbar */
+@media (max-width: 600px) {
+  .present-live-shell #question { font-size: clamp(1.35rem, 6.4vw, 1.9rem); line-height: 1.2; margin-bottom: 12px; }
+  .present-live-shell .qa-cards-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.present-live-shell .presenter-control-dock.controls { border-radius: 14px; width: auto; }
+@media (max-width: 720px) {
+  .present-live-shell .presenter-control-dock.controls { bottom: 8px; padding: 8px; gap: 6px; }
+  .present-live-shell .presenter-control-dock .btn { min-height: 44px; }
+}

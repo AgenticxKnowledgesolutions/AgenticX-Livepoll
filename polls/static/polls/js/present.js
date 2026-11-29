@@ -109,8 +109,15 @@
     els.counter.textContent = "Question " + (state.index + 1) + " of " + state.total;
     setLiveValue(els.total, s.results.total);
     els.plural.textContent = s.results.total === 1 ? "" : "s";
-    els.toggle.textContent = s.voting_open ? "Lock voting" : "Unlock voting";
-    els.toggle.setAttribute("aria-label", s.voting_open ? "Lock voting" : "Unlock voting");
+    // Wording follows the slide type: a Q&A slide collects questions, not votes.
+    const isQA = s.type === "qa";
+    const noun = $("vote-noun");
+    if (noun) noun.textContent = isQA ? "question" : "answer";
+    const lockText = isQA
+      ? (s.voting_open ? "Lock questions" : "Unlock questions")
+      : (s.voting_open ? "Lock voting" : "Unlock voting");
+    els.toggle.textContent = lockText;
+    els.toggle.setAttribute("aria-label", lockText);
     els.progress.style.width = ((state.index + 1) / state.total * 100) + "%";
     if (els.aiGroup) els.aiGroup.hidden = !(s.type === "wordcloud" || s.type === "text");
     if (s.image_url && els.bannerImg && els.bannerWrap) {
