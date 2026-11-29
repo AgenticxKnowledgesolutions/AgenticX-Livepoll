@@ -11,7 +11,7 @@
 <div class="modal-overlay" id="archive-session-modal" hidden>
   <div class="modal-box">
     <div class="modal-header">
-      <h3>📦 Archive Current Session Run</h3>
+      <h3>Archive current session run</h3>
       <button class="modal-close-btn" type="button" id="archive-close-btn" aria-label="Close">✕</button>
     </div>
     <form method="post" action="{% url 'presentation_archive_session' presentation.pk %}">
@@ -39,17 +39,17 @@
     <div class="presenter-top-actions">
       <span class="presenter-live"><i></i> LIVE</span>
       <button class="join-pill" id="join-pill" type="button" aria-haspopup="dialog" title="Show the join code and QR code (J)">
-        <span aria-hidden="true">⌗</span> Join · <strong>{{ presentation.display_code }}</strong>
+        Join · <strong>{{ presentation.display_code }}</strong>
       </button>
-      <button class="btn secondary small" id="fullscreen" type="button" aria-label="Enter full screen">⛶ <span>Full screen</span></button>
+      <button class="btn secondary small" id="fullscreen" type="button" aria-label="Enter full screen"><span>Full screen</span></button>
       <details class="more-menu" id="more-menu">
-        <summary class="btn secondary small" aria-label="More presenter options">⋯ More</summary>
+        <summary class="btn secondary small" aria-label="More presenter options">More</summary>
         <div class="more-menu-list" role="menu">
-          <button type="button" id="timer-open-btn" role="menuitem"><span aria-hidden="true">⏱</span> Timer</button>
-          <button type="button" id="presenter-remote-btn" role="menuitem"><span aria-hidden="true">📱</span> Phone remote</button>
-          <button type="button" id="presenter-sound-btn" role="menuitem"><span aria-hidden="true" id="sound-icon">🔈</span> Sound effects</button>
-          <button type="button" id="presenter-archive-btn" role="menuitem"><span aria-hidden="true">📦</span> Archive this run</button>
-          <button type="button" id="presenter-reset-votes" role="menuitem" class="is-danger"><span aria-hidden="true">↺</span> Clear votes on this question</button>
+          <button type="button" id="timer-open-btn" role="menuitem">Timer</button>
+          <button type="button" id="presenter-remote-btn" role="menuitem">Phone remote</button>
+          <button type="button" id="presenter-sound-btn" role="menuitem"><span aria-hidden="true" id="sound-icon"></span>Sound effects</button>
+          <button type="button" id="presenter-archive-btn" role="menuitem">Archive this run</button>
+          <button type="button" id="presenter-reset-votes" role="menuitem" class="is-danger">Clear votes on this question</button>
         </div>
       </details>
       <button class="btn secondary danger-btn small" id="btn-end-session" type="button">End presentation</button>
@@ -59,17 +59,12 @@
   <section class="presenter-stage live-question-stage" aria-live="polite" aria-labelledby="question" data-motion="rise">
     <div class="stage-meta">
       <span class="stage-counter" id="slide-counter">Connecting…</span>
-      <div style="display:flex;align-items:center;gap:12px;">
-        <span class="stage-presence"><span class="presence-dot"></span><strong id="presence-count">1</strong> in room</span>
-        <span class="stage-votes"><span class="live-pulse"></span><strong id="vote-total">0</strong> <span>answer<span id="vote-plural">s</span></span></span>
-      </div>
     </div>
     <div class="stage-progress" aria-hidden="true"><span id="slide-progress"></span></div>
 
     <!-- Visual Interactive Countdown Timer -->
     <div class="stage-timer-strip" id="stage-timer-strip" hidden>
       <div class="timer-display-wrap">
-        <span class="timer-icon" aria-hidden="true">⏱</span>
         <span class="timer-countdown" id="timer-countdown">00:30</span>
       </div>
       <div class="timer-quick-actions">
@@ -137,10 +132,18 @@
 
   <nav class="controls presenter-control-dock" aria-label="Presentation controls" data-motion="rise">
     <button class="btn secondary" id="prev" type="button"><span aria-hidden="true">←</span> Previous</button>
-    <button class="btn secondary" id="toggle-results" type="button">Hide results</button>
-    <button class="btn lock-button" id="toggle" type="button">Lock voting</button>
     <button class="btn" id="next" type="button">Next <span aria-hidden="true">→</span></button>
+    <button class="btn lock-button" id="toggle" type="button">Lock voting</button>
+    <button class="btn secondary" id="toggle-results" type="button">Hide results</button>
+    <button class="btn secondary" id="dock-timer" type="button">Timer</button>
+      <div class="dock-counts">
+        <span class="stage-presence"><span class="presence-dot"></span><strong id="presence-count">1</strong> in room</span>
+        <span class="stage-votes"><span class="live-pulse"></span><strong id="vote-total">0</strong> <span>answer<span id="vote-plural">s</span></span></span>
+      </div>
   </nav>
+<script>
+(function(){var d=document.getElementById("dock-timer"),t=document.getElementById("timer-open-btn");if(d&&t){d.addEventListener("click",function(){t.click();});}})();
+</script>
 </div>
 
 <div class="toast-notice" id="toast-notice" role="status" aria-live="polite">Copied to clipboard!</div>
@@ -167,7 +170,7 @@
     <ol class="leaderboard ready-podium" id="ready-podium" aria-label="Quiz winners" hidden></ol>
     <p class="ready-presence" aria-live="polite"><span class="presence-dot"></span><strong id="ready-presence">0</strong> <span id="ready-presence-label">joined</span></p>
     <div class="ready-actions">
-      <button class="btn btn-gold ready-start" type="button" id="ready-start" data-when="lobby"><span aria-hidden="true">▶</span> Start presentation</button>
+      <button class="btn btn-gold ready-start" type="button" id="ready-start" data-when="lobby">Start presentation</button>
       <a class="btn" data-when="ended" href="{% url 'presentation_report' presentation.pk %}">View results</a>
       <button class="btn secondary" type="button" id="ready-archive" data-when="ended">Save this run</button>
       <button class="btn secondary" type="button" id="ready-again" data-when="ended">Run again</button>
@@ -197,7 +200,7 @@
 <div class="modal-overlay" id="remote-modal" hidden>
   <div class="modal-box">
     <div class="modal-header">
-      <h3>📱 Smartphone Remote Controller</h3>
+      <h3>Smartphone remote controller</h3>
       <button class="modal-close-btn" type="button" id="remote-close-btn" aria-label="Close">✕</button>
     </div>
     <div class="modal-body" style="text-align:center;">
