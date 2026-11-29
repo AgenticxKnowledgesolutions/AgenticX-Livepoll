@@ -1,0 +1,42 @@
+{# Presentations list table: thumb, title + code, status, slides, responses, created, actions. #}
+<div class="table-wrap allow-menu">
+<table class="data-table pres-table" id="pres-table">
+  <thead>
+    <tr>
+      <th scope="col">Presentation</th><th scope="col">Status</th><th scope="col">Slides</th>
+      <th scope="col">Responses</th><th scope="col">Created</th><th scope="col"><span class="sr-only">Actions</span></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for p in rows %}
+    <tr data-status="{{ p.session_status }}" data-title="{{ p.title|lower }}" data-created="{{ p.created_at|date:'U' }}" data-slides="{{ p.slides.count }}" data-responses="{{ p.response_total }}">
+      <td data-label="Presentation"><div class="cell-title">
+        <a class="row-thumb" href="{% url 'manage' p.pk %}" tabindex="-1" aria-hidden="true">{% include "polls/_deck_thumb.html" with p=p %}</a>
+        <span class="row-title"><a href="{% url 'manage' p.pk %}">{{ p.title }}</a>
+          <small class="muted code-line">Code: {{ p.display_code }}
+            <button type="button" class="copy-code-btn" data-copy="{{ p.display_code }}" aria-label="Copy join code {{ p.display_code }}" title="Copy join code">Copy</button></small>
+        </span></div>
+      </td>
+      <td data-label="Status"><span class="status-pill status-{{ p.session_status }}">{{ p.get_session_status_display }}</span></td>
+      <td data-label="Slides"><span class="num-cell">{{ p.slides.count }}</span></td>
+      <td data-label="Responses"><span class="num-cell">{{ p.response_total }}</span></td>
+      <td data-label="Created"><span class="date-cell">{{ p.created_at|date:"j M Y" }}<small class="muted">{{ p.created_at|date:"H:i" }}</small></span></td>
+      <td><div class="cell-actions">
+        {% if p.slides.count %}<a class="btn secondary btn-amber-outline small" href="{% url 'present' p.pk %}">Present</a>{% endif %}
+        <a class="btn secondary small" href="{% url 'manage' p.pk %}">Edit</a>
+        <details class="more-menu row-more">
+          <summary class="btn secondary small" aria-label="More actions for {{ p.title }}">More</summary>
+          <div class="more-menu-list" role="menu">
+            <form method="post" action="{% url 'presentation_duplicate' p.pk %}">{% csrf_token %}<button type="submit" role="menuitem">Duplicate</button></form>
+            <button type="button" role="menuitem" class="share-trigger-btn"
+                    data-code="{{ p.display_code }}" data-raw-code="{{ p.join_code }}" data-title="{{ p.title }}"
+                    data-url="{% url 'audience' p.join_code %}" data-qr="{% url 'qr' p.pk %}">Share</button>
+            <form method="post" action="{% url 'presentation_delete' p.pk %}" onsubmit="return confirm('Delete this presentation and all its responses? This cannot be undone.');">{% csrf_token %}<button type="submit" role="menuitem" class="is-danger">Delete</button></form>
+          </div>
+        </details>
+      </div></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

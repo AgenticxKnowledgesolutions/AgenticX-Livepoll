@@ -35,11 +35,9 @@
 
 <div class="editor-layout" id="editor-layout" data-panel="slides">
   <section class="editor-main" id="panel-slides" aria-labelledby="questions-heading">
-    <header class="section-heading editor-section-heading">
-      <div>
-        <span class="eyebrow">YOUR FLOW</span>
-        <h2 id="questions-heading">Questions <span class="count-badge" id="slides-count-badge">{{ slides|length }}</span></h2>
-      </div>
+    <header class="section-heading editor-section-heading slides-heading">
+      <h2 id="questions-heading">Slides <span class="count-badge" id="slides-count-badge">{{ slides|length }}</span></h2>
+      <button class="btn small add-slide-btn" type="button" id="add-slide-btn">+ Add slide</button>
     </header>
 
     <div id="slides-list" class="slides-list">
@@ -95,12 +93,11 @@
       {% empty %}
         <div class="card empty-questions" data-motion="rise">
           <span class="empty-question-icon" aria-hidden="true">✦</span>
-          <h3>Your audience is waiting for a question.</h3>
-          <p class="muted">Start with a quick poll, a scale, or an open-ended prompt.</p>
+          <h3>No questions yet</h3>
+          <p class="muted">Add your first question to get started.</p>
         </div>
       {% endfor %}
     </div>
-    <button class="btn secondary add-slide-btn" type="button" id="add-slide-btn">Add slide</button>
 
   </section>
 
@@ -117,7 +114,7 @@
       <button class="btn secondary small" type="button" id="preview-edit">Edit question</button>
     </div>
     {% else %}
-    <div class="card empty-questions"><h3>Your audience is waiting for a question.</h3><p class="muted">Add your first question and it appears here.</p></div>
+    <div class="card empty-questions"><h3>Your audience is waiting for a question.</h3><p class="muted">Add a question from the right panel and it will appear here.</p></div>
     {% endif %}
   </section>
 

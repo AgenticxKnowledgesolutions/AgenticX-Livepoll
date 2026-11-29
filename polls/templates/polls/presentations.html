@@ -1,23 +1,25 @@
 {% extends "polls/base.html" %}
+{% load static %}
 {% block title %}My presentations · AgenticX Voice{% endblock %}
 {% block content %}
 <div class="list-page">
 <header class="page-header" data-motion="rise">
   <div>
     <h1>Presentations</h1>
-    <p class="muted">Create a session, invite your audience, and turn their responses into action.</p>
+    <p class="muted">Create, manage and present interactive sessions (polls, quizzes, Q&amp;A and more).</p>
   </div>
   <div class="page-actions">
     <a class="btn" href="{% url 'presentation_create' %}">New presentation</a>
   </div>
 </header>
 
-<section class="list-toolbar" data-motion="rise" aria-label="Search and create">
-  <form method="get" action="{% url 'presentations_list' %}" class="search-input-form" role="search">
-    <input type="search" name="q" value="{{ search_query }}" placeholder="Search presentations" aria-label="Search presentations">
-    <button class="btn secondary" type="submit">Search</button>
-    {% if search_query %}<a class="btn secondary" href="{% url 'presentations_list' %}">Clear</a>{% endif %}
-  </form>
+<section class="stat-actions-row" data-motion="rise" aria-label="Summary and shortcuts">
+  <dl class="mini-stats">
+    <div class="mini-stat"><dt>Total presentations</dt><dd>{{ status_counts.total }}</dd></div>
+    <div class="mini-stat"><dt>Waiting to start</dt><dd>{{ status_counts.lobby }}</dd></div>
+    <div class="mini-stat"><dt>Live now</dt><dd>{{ status_counts.live }}</dd></div>
+    <div class="mini-stat"><dt>Ended</dt><dd>{{ status_counts.ended }}</dd></div>
+  </dl>
   <div class="toolbar-actions">
     <button class="btn secondary" type="button" id="open-ai-generator-btn">Generate with AI</button>
     <form class="import-form" method="post" action="{% url 'presentation_import' %}" enctype="multipart/form-data">
@@ -30,12 +32,37 @@
 </section>
 
 <section class="card list-card" data-motion="rise" aria-label="Your presentations">
+  <div class="list-controls">
+    <form method="get" action="{% url 'presentations_list' %}" class="search-input-form" role="search">
+      <input type="search" name="q" value="{{ search_query }}" placeholder="Search presentations by title or code…" aria-label="Search presentations">
+      <button class="btn secondary" type="submit">Search</button>
+      {% if search_query %}<a class="btn secondary" href="{% url 'presentations_list' %}">Clear</a>{% endif %}
+    </form>
+    <label class="select-wrap"><span class="sr-only">Filter by status</span>
+      <select id="status-filter">
+        <option value="">All statuses</option>
+        <option value="lobby">Waiting to start</option>
+        <option value="live">Live</option>
+        <option value="ended">Ended</option>
+      </select>
+    </label>
+    <label class="select-wrap"><span class="sr-only">Sort presentations</span>
+      <select id="sort-select">
+        <option value="latest">Sort: Latest</option>
+        <option value="oldest">Sort: Oldest</option>
+        <option value="title">Sort: Title A–Z</option>
+        <option value="responses">Sort: Most responses</option>
+        <option value="slides">Sort: Most slides</option>
+      </select>
+    </label>
+  </div>
   {% if presentations %}
-    {% include "polls/_presentation_rows.html" with rows=presentations compact=False %}
+    {% include "polls/_presentation_table.html" with rows=presentations %}
+    <p class="muted filter-empty" id="filter-empty" hidden>No presentations match this filter.</p>
   {% else %}
     {% if search_query %}
       {% url 'presentations_list' as all_url %}
-      {% include "polls/_empty_state.html" with title="No presentations match your search" text="Try another title." url=all_url label="Show all presentations" %}
+      {% include "polls/_empty_state.html" with title="No presentations match your search" text="Try another title or code." url=all_url label="Show all presentations" %}
     {% else %}
       {% url 'presentation_create' as create_url %}
       {% include "polls/_empty_state.html" with title="No presentations yet" text="Create a presentation, invite your audience, and watch ideas come to life in real time." url=create_url label="New presentation" %}
@@ -264,4 +291,5 @@ l.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.prev
     }
   })();
 </script>
+<script src="{% static 'polls/js/presentations-list.js' %}?v=1" defer></script>
 {% endblock %}

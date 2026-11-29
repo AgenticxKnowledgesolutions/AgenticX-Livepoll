@@ -6,43 +6,63 @@
   <header class="create-hero">
     <span class="create-hero-mark" aria-hidden="true">＋</span>
     <div>
-      <span class="eyebrow">BUILD A NEW SESSION</span>
-      <h1>Start with a great question.</h1>
-      <p class="muted">Give your presentation a name. You can add polls, quizzes, and audience activities next.</p>
+      <span class="eyebrow">CREATE NEW PRESENTATION</span>
+      <h1>Start a new presentation</h1>
+      <p class="muted">Create an interactive session with polls, quizzes, Q&amp;A and more.</p>
     </div>
   </header>
+  <ol class="create-steps" aria-label="Progress: step 1 of 4">
+    <li class="is-current" aria-current="step"><span>1</span> Details</li>
+    <li><span>2</span> Slides</li>
+    <li><span>3</span> Settings</li>
+    <li><span>4</span> Present</li>
+  </ol>
   <div class="create-layout">
     <section class="card create-form-card" aria-labelledby="create-form-title">
       <div class="create-section-heading">
-        <span class="eyebrow">STEP 1 OF 2</span>
-        <h2 id="create-form-title">Name your presentation</h2>
-        <p class="muted">Choose a title your audience will recognize.</p>
+        <h2 id="create-form-title">Presentation details</h2>
+        <p class="muted">Give your presentation a clear title.</p>
       </div>
       <form method="post" class="create-presentation-form">
         {% csrf_token %}
         {{ form.non_field_errors }}
         <div class="form-group">
-          <label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
+          <label for="{{ form.title.id_for_label }}">{{ form.title.label }} <span class="req" aria-hidden="true">*</span></label>
           {{ form.title }}
-          <small class="muted">{{ form.title.help_text }}</small>
+          <small class="muted"><span>{{ form.title.help_text }}</span> <span class="char-count" id="title-count" aria-live="polite">0 / 200</span></small>
           {{ form.title.errors }}
         </div>
         {% include "polls/_theme_picker.html" with selected=form.theme.value field_name="theme" %}
         <div class="create-form-actions">
-          <a class="btn secondary" href="{% url 'dashboard' %}">Cancel</a>
-          <button class="btn" type="submit">Create presentation <span aria-hidden="true">→</span></button>
+          <a class="btn secondary" href="{% url 'presentations_list' %}">Cancel</a>
+          <button class="btn" type="submit">Next: add slides <span aria-hidden="true">→</span></button>
         </div>
       </form>
     </section>
-    <aside class="create-next-steps">
-      <span class="eyebrow">WHAT HAPPENS NEXT</span>
-      <h2>From idea to live in minutes.</h2>
-      <ol>
-        <li><span>01</span><div><strong>Add interactions</strong><p>Choose polls, quizzes, scales, and more.</p></div></li>
-        <li><span>02</span><div><strong>Invite your audience</strong><p>Share a join code or QR when you are ready.</p></div></li>
-        <li><span>03</span><div><strong>See responses live</strong><p>Keep the conversation moving as answers arrive.</p></div></li>
-      </ol>
+    <aside class="create-side">
+      <section class="create-next-steps">
+        <h2>What's next?</h2>
+        <p>Add slides, set your session options and go live in minutes.</p>
+      </section>
+      <section class="create-can-add">
+        <h2>You can add</h2>
+        <ul>
+          <li><strong>Polls</strong><span>Get instant opinions from your audience.</span></li>
+          <li><strong>Quizzes</strong><span>Test knowledge with auto scoring.</span></li>
+          <li><strong>Q&amp;A</strong><span>Let participants ask and upvote questions.</span></li>
+          <li><strong>Forms</strong><span>Collect detailed responses and feedback.</span></li>
+          <li><strong>Leaderboard</strong><span>Boost engagement with live rankings.</span></li>
+        </ul>
+      </section>
     </aside>
   </div>
 </div>
+<script>
+(function () {
+  var input = document.getElementById("{{ form.title.id_for_label }}"), out = document.getElementById("title-count");
+  if (!input || !out) return;
+  function upd() { out.textContent = input.value.length + " / 200"; }
+  input.addEventListener("input", upd); upd();
+})();
+</script>
 {% endblock %}

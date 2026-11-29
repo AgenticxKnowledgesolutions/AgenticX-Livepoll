@@ -267,11 +267,21 @@ def presentations_list(request):
     presentations = request.user.presentations.all()
     if q:
         presentations = presentations.filter(title__icontains=q)
+    all_mine = request.user.presentations.all()
+    status_counts = {
+        "total": all_mine.count(),
+        "lobby": all_mine.filter(session_status="lobby").count(),
+        "live": all_mine.filter(session_status="live").count(),
+        "ended": all_mine.filter(session_status="ended").count(),
+    }
     return render(
         request,
         "polls/presentations.html",
         {
-            "presentations": presentations.prefetch_related("slides"),
+            "presentations": presentations.annotate(
+                response_total=Count("slides__responses", distinct=True)
+            ).prefetch_related("slides"),
+            "status_counts": status_counts,
             "search_query": q,
             "templates": services.get_templates(),
         },
