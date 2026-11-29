@@ -1,0 +1,82 @@
+{% extends "polls/base.html" %}
+{% block title %}Dashboard · AgenticX Voice{% endblock %}
+{% block content %}
+<div class="page-shell">
+  <header class="page-header" data-motion="rise">
+    <div>
+      <span class="eyebrow">WORKSPACE</span>
+      <h1>Welcome back, {{ user.get_username }}</h1>
+      <p class="muted">Everything happening across your presentations and forms.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn secondary" href="{% url 'forms_dashboard' %}"><span aria-hidden="true">＋</span> New form</a>
+      <a class="btn" href="{% url 'presentation_create' %}"><span aria-hidden="true">＋</span> New presentation</a>
+    </div>
+  </header>
+
+  <section class="stat-grid" aria-label="Workspace summary" data-motion="rise">
+    <article class="stat-card"><span class="stat-icon" aria-hidden="true">▤</span><div><strong data-countup="{{ stats.presentations }}">{{ stats.presentations }}</strong><span>Presentation{{ stats.presentations|pluralize }}</span></div></article>
+    <article class="stat-card"><span class="stat-icon is-blue" aria-hidden="true">☰</span><div><strong data-countup="{{ stats.forms }}">{{ stats.forms }}</strong><span>Form{{ stats.forms|pluralize }}</span></div></article>
+    <article class="stat-card"><span class="stat-icon is-green" aria-hidden="true">◔</span><div><strong data-countup="{{ stats.responses }}">{{ stats.responses }}</strong><span>Responses collected</span></div></article>
+    <article class="stat-card"><span class="stat-icon is-pink" aria-hidden="true">☺</span><div><strong data-countup="{{ stats.participants }}">{{ stats.participants }}</strong><span>Audience reached</span></div></article>
+  </section>
+
+  <section class="panel" data-motion="rise" aria-labelledby="recent-pres-title">
+    <div class="panel-head">
+      <h2 id="recent-pres-title">Recent presentations</h2>
+      <a class="panel-link" href="{% url 'presentations_list' %}">View all →</a>
+    </div>
+    <div class="tile-grid">
+      {% for p in recent_presentations %}
+      <article class="tile">
+        <a class="tile-cover" href="{% url 'manage' p.pk %}" aria-label="Open {{ p.title }}">{% include "polls/_deck_thumb.html" with p=p %}</a>
+        <div class="tile-body">
+          <h3><a href="{% url 'manage' p.pk %}">{{ p.title }}</a></h3>
+          <p class="muted">{{ p.slides.count }} question{{ p.slides.count|pluralize }} · {{ p.theme_label }}</p>
+          <div class="tile-actions">
+            <a class="btn secondary small" href="{% url 'manage' p.pk %}">Edit</a>
+            {% if p.slides.count %}<a class="btn small" href="{% url 'present' p.pk %}"><span aria-hidden="true">▶</span> Present</a>{% endif %}
+          </div>
+        </div>
+      </article>
+      {% empty %}
+      <div class="empty-inline">
+        <p class="muted">No presentations yet. Create your first one and invite an audience.</p>
+        <a class="btn" href="{% url 'presentation_create' %}">Create a presentation</a>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="two-col">
+    <section class="panel" data-motion="rise" aria-labelledby="recent-forms-title">
+      <div class="panel-head">
+        <h2 id="recent-forms-title">Recent forms</h2>
+        <a class="panel-link" href="{% url 'forms_dashboard' %}">View all →</a>
+      </div>
+      <ul class="row-list">
+        {% for f in recent_forms %}
+        <li>
+          <span class="row-icon" aria-hidden="true">☰</span>
+          <div class="row-main">
+            <a href="{% url 'form_editor' f.pk %}">{{ f.title }}</a>
+            <span class="muted">{{ f.response_total }} response{{ f.response_total|pluralize }} · updated {{ f.updated_at|timesince }} ago</span>
+          </div>
+          <span class="badge {% if f.status == 'published' %}ok{% endif %}">{{ f.get_status_display }}</span>
+        </li>
+        {% empty %}
+        <li class="empty-row"><span class="muted">No forms yet.</span> <a href="{% url 'forms_dashboard' %}">Create one</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="panel" data-motion="rise" aria-labelledby="quick-title">
+      <div class="panel-head"><h2 id="quick-title">Quick start</h2></div>
+      <div class="quick-grid">
+        <a class="quick-tile" href="{% url 'presentations_list' %}#templates-section"><span aria-hidden="true">✦</span><strong>Templates</strong><small>Start from a ready deck</small></a>
+        <a class="quick-tile" href="{% url 'presentations_list' %}"><span aria-hidden="true">✨</span><strong>Generate with AI</strong><small>Topic in, deck out</small></a>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

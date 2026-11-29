@@ -1,0 +1,48 @@
+{% extends "polls/base.html" %}
+{% load static %}
+{% block title %}{{ presentation.title }}{% endblock %}
+{% block body_class %}audience-page self-paced-page{% endblock %}
+{% block main_class %}audience-main{% endblock %}
+{% block content %}
+<div id="sp-app" class="self-paced" data-code="{{ presentation.join_code }}" data-answer-url="{% url 'self_paced_answer' presentation.join_code %}" data-restart-url="{% url 'self_paced_restart' presentation.join_code %}"{% if presentation.rtl %} dir="rtl"{% endif %}>
+  <header class="audience-header">
+    <a class="brand" href="{% url 'home' %}" aria-label="AgenticX Voice home">
+      <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="" width="30" height="30">
+      <span>AgenticX <span class="brand-voice">Voice</span></span>
+    </a>
+    <span class="sp-progress-label" id="sp-progress-label" aria-live="polite"></span>
+  </header>
+  <div class="sp-progress" role="progressbar" aria-label="Your progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="sp-progress-fill"></i></div>
+
+  <section class="card sp-intro" aria-labelledby="sp-title">
+    <span class="eyebrow">SELF-PACED</span>
+    <h1 id="sp-title">{{ presentation.title }}</h1>
+    {% if open %}
+      <p class="muted">Answer in your own time. Your answers are saved as you go.</p>
+    {% else %}
+      <p class="muted" role="status">This presentation is not accepting answers right now.</p>
+    {% endif %}
+  </section>
+
+  <div id="sp-slides"></div>
+
+  <section class="card sp-done" id="sp-done" hidden aria-live="polite">
+    <span class="ended-icon" aria-hidden="true">🎉</span>
+    <h2>Thank you!</h2>
+    <p class="muted" id="sp-done-text">All your answers have been saved.</p>
+  </section>
+</div>
+{{ slides_json|json_script:"sp-data" }}
+<script>
+window.SP_OPEN = {{ open|yesno:"true,false" }};
+window.SP_STYLE = "{{ presentation.canvas_style|escapejs }}";
+window.SP_BG = {{ presentation.background_url|yesno:"true,false" }};
+window.SP_THEME = "{{ presentation.slide_theme }}";
+window.SP_SHUFFLE = {{ presentation.shuffle_options|yesno:"true,false" }};
+window.SP_LIMIT = {{ presentation.question_limit }};
+window.SP_LOGO = "{{ presentation.brand_logo_url|escapejs }}";
+</script>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'polls/js/selfpaced.js' %}?v=3"></script>
+{% endblock %}

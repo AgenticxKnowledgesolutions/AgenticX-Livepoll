@@ -1,0 +1,310 @@
+/* =====================================================================
+   AgenticX Voice - slide themes
+   ---------------------------------------------------------------------
+   Five presentation themes. They style ONLY the slide canvas
+   (.slide-canvas[data-slide-theme]). The app chrome (navbar, presenter
+   toolbar, sidebar, join code + QR, timer, remote, next/prev, session
+   controls) is never inside a canvas and never changes.
+
+   Each theme overrides the design tokens (--card, --text, --primary,
+   --c1..c8 ...) locally, so every component inside the canvas (options,
+   charts, word cloud, scale buttons, entries) re-colours automatically.
+   ===================================================================== */
+
+.slide-canvas {
+  --sc-pad: clamp(22px, 3.4vw, 44px);
+  --sc-radius: 20px;
+  --sc-title-font: inherit;
+  --sc-title-weight: 850;
+  --sc-title-align: left;
+  --sc-title-case: none;
+  --sc-title-spacing: -0.035em;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: var(--sc-pad);
+  border-radius: var(--sc-radius);
+  background: var(--sc-bg, #fff);
+  color: var(--text);
+  transition: background .3s ease;
+}
+.slide-canvas::before,
+.slide-canvas::after { content: ""; position: absolute; pointer-events: none; z-index: -1; }
+.slide-canvas > * { position: relative; z-index: 1; }
+
+.slide-canvas #question,
+.slide-canvas .sp-title {
+  font-family: var(--sc-title-font);
+  font-weight: var(--sc-title-weight);
+  text-align: var(--sc-title-align);
+  text-transform: var(--sc-title-case);
+  letter-spacing: var(--sc-title-spacing);
+  color: var(--sc-title-color, var(--text)) !important;
+}
+.slide-canvas .chart-wrap { padding: 14px; border-radius: 16px; background: var(--sc-panel, transparent); border: 1px solid var(--sc-panel-border, transparent); }
+.slide-canvas .scale-avg { color: var(--sc-accent, var(--primary)); }
+.slide-canvas .quiz-note { color: var(--success); }
+.slide-canvas .muted { color: var(--muted); }
+
+/* ---------------------------------------------------------------------
+   1. MODERN BUSINESS  - navy, white, amber
+   --------------------------------------------------------------------- */
+.slide-canvas[data-slide-theme="modern_minimal"] {
+  --sc-bg: #FFFFFF; --sc-accent: #FFB020; --sc-panel: #F6F8FB; --sc-panel-border: #E2E8F0;
+  --card: #FFFFFF; --text: #14213D; --muted: #5B6B85; --soft: #F1F5F9; --border: #D8E0EC;
+  --primary: #14213D; --chosen: #FFF4DC; --success: #16A34A; --danger: #DC2626;
+  --c1: #14213D; --c2: #FFB020; --c3: #3B5B92; --c4: #F59E0B; --c5: #64748B; --c6: #0EA5A4; --c7: #94A3B8; --c8: #B45309;
+  --sc-title-font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  border: 1px solid #D8E0EC;
+  box-shadow: 0 18px 44px rgba(20, 33, 61, .10);
+  padding-top: calc(var(--sc-pad) + 14px);
+  padding-left: calc(var(--sc-pad) + 14px);
+}
+.slide-canvas[data-slide-theme="modern_minimal"]::before { inset: 0 0 auto 0; height: 14px; background: #14213D; }
+.slide-canvas[data-slide-theme="modern_minimal"]::after { inset: 14px auto 0 0; width: 10px; background: #FFB020; }
+.slide-canvas[data-slide-theme="modern_minimal"] #question,
+.slide-canvas[data-slide-theme="modern_minimal"] .sp-title { position: relative; padding-bottom: .35em; }
+.slide-canvas[data-slide-theme="modern_minimal"] #question::after,
+.slide-canvas[data-slide-theme="modern_minimal"] .sp-title::after {
+  content: ""; position: absolute; left: 0; bottom: 0; width: 72px; height: 5px; border-radius: 3px; background: #FFB020;
+}
+
+/* ---------------------------------------------------------------------
+   2. CREATIVE GRADIENT - purple, blue, pink
+   --------------------------------------------------------------------- */
+.slide-canvas[data-slide-theme="creative_gradient"] {
+  --sc-bg: linear-gradient(135deg, #5B21B6 0%, #2563EB 52%, #DB2777 100%);
+  --sc-accent: #FDE68A; --sc-panel: rgba(255, 255, 255, .15); --sc-panel-border: rgba(255, 255, 255, .34);
+  --card: rgba(255, 255, 255, .16); --text: #FFFFFF; --muted: rgba(255, 255, 255, .78); --soft: rgba(255, 255, 255, .12);
+  --border: rgba(255, 255, 255, .38); --primary: #FDE68A; --chosen: rgba(253, 230, 138, .30); --success: #86EFAC; --danger: #FDA4AF;
+  --c1: #FDE68A; --c2: #F9A8D4; --c3: #A5F3FC; --c4: #C4B5FD; --c5: #FFFFFF; --c6: #86EFAC; --c7: #FDBA74; --c8: #93C5FD;
+  --sc-radius: 28px;
+  --sc-title-font: "Trebuchet MS", "Segoe UI Rounded", ui-rounded, system-ui, sans-serif;
+  --sc-title-weight: 900;
+  --sc-title-color: #FFFFFF;
+  box-shadow: 0 24px 60px rgba(91, 33, 182, .38);
+}
+.slide-canvas[data-slide-theme="creative_gradient"]::before {
+  width: 46%; aspect-ratio: 1; right: -12%; top: -26%; border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 68%);
+}
+.slide-canvas[data-slide-theme="creative_gradient"]::after {
+  width: 38%; aspect-ratio: 1; left: -10%; bottom: -24%; border-radius: 50%;
+  background: radial-gradient(circle at 60% 40%, rgba(165, 243, 252, .55), rgba(165, 243, 252, 0) 66%);
+}
+.slide-canvas[data-slide-theme="creative_gradient"] .chart-wrap,
+.slide-canvas[data-slide-theme="creative_gradient"] .option-btn,
+.slide-canvas[data-slide-theme="creative_gradient"] .scale-btn,
+.slide-canvas[data-slide-theme="creative_gradient"] .entry { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.slide-canvas[data-slide-theme="creative_gradient"] .option-btn,
+.slide-canvas[data-slide-theme="creative_gradient"] .scale-btn { color: #fff; border-radius: 16px; }
+
+/* ---------------------------------------------------------------------
+   3. ELEGANT MINIMAL - linen, beige, dark serif
+   --------------------------------------------------------------------- */
+.slide-canvas[data-slide-theme="elegant_light"] {
+  --sc-bg: #F6EFE5; --sc-accent: #8A5A3B; --sc-panel: #FBF7F1; --sc-panel-border: #DCCDB8;
+  --card: #FBF7F1; --text: #2B2320; --muted: #7B6A5C; --soft: #EFE5D6; --border: #D9C7B0;
+  --primary: #2B2320; --chosen: #EADBC6; --success: #4D7C4F; --danger: #A23B3B;
+  --c1: #2B2320; --c2: #A67C52; --c3: #C8B79F; --c4: #7A5C45; --c5: #5C4A3D; --c6: #B89B72; --c7: #8C7B6A; --c8: #D9C7B0;
+  --sc-radius: 6px;
+  --sc-title-font: Georgia, "Times New Roman", Cambria, serif;
+  --sc-title-weight: 600;
+  --sc-title-align: center;
+  --sc-title-spacing: -0.01em;
+  box-shadow: 0 14px 34px rgba(43, 35, 32, .10);
+  padding: calc(var(--sc-pad) + 14px);
+}
+.slide-canvas[data-slide-theme="elegant_light"]::before { inset: 12px; border: 1px solid #C9B79E; border-radius: 3px; }
+.slide-canvas[data-slide-theme="elegant_light"]::after { inset: 18px; border: 1px solid rgba(201, 183, 158, .55); border-radius: 2px; }
+.slide-canvas[data-slide-theme="elegant_light"] #question,
+.slide-canvas[data-slide-theme="elegant_light"] .sp-title { position: relative; padding-bottom: .55em; }
+.slide-canvas[data-slide-theme="elegant_light"] #question::after,
+.slide-canvas[data-slide-theme="elegant_light"] .sp-title::after {
+  content: "\2766"; position: absolute; left: 50%; bottom: -.15em; transform: translateX(-50%);
+  font-size: .42em; line-height: 1; color: #A67C52; letter-spacing: 0;
+  background: #F6EFE5; padding: 0 .7em;
+}
+.slide-canvas[data-slide-theme="elegant_light"] .option-btn,
+.slide-canvas[data-slide-theme="elegant_light"] .scale-btn { border-radius: 4px; }
+
+/* ---------------------------------------------------------------------
+   4. CORPORATE BLUE - professional blue and white
+   --------------------------------------------------------------------- */
+.slide-canvas[data-slide-theme="corporate_professional"] {
+  --sc-bg: #FFFFFF; --sc-accent: #0B5CAD; --sc-panel: #F3F8FD; --sc-panel-border: #CFE1F3;
+  --card: #FFFFFF; --text: #0F2742; --muted: #546E8A; --soft: #EAF2FB; --border: #C5D8EC;
+  --primary: #0B5CAD; --chosen: #DCEBFA; --success: #15803D; --danger: #C62828;
+  --c1: #0B5CAD; --c2: #38BDF8; --c3: #1E3A8A; --c4: #60A5FA; --c5: #0E7490; --c6: #93C5FD; --c7: #2563EB; --c8: #0F2742;
+  --sc-radius: 14px;
+  --sc-title-font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --sc-title-weight: 800;
+  --sc-title-color: #FFFFFF;
+  --sc-title-spacing: -0.02em;
+  border: 1px solid #C5D8EC;
+  box-shadow: 0 16px 40px rgba(11, 92, 173, .14);
+}
+.slide-canvas[data-slide-theme="corporate_professional"] #question,
+.slide-canvas[data-slide-theme="corporate_professional"] .sp-title {
+  margin-left: calc(var(--sc-pad) * -1) !important; margin-right: calc(var(--sc-pad) * -1) !important; margin-top: calc(var(--sc-pad) * -1) !important;
+  padding: .55em var(--sc-pad) .6em !important;
+  background: linear-gradient(100deg, #0B5CAD 0%, #1573C9 100%);
+  border-bottom: 5px solid #38BDF8;
+}
+.slide-canvas[data-slide-theme="corporate_professional"]::after {
+  right: 0; bottom: 0; width: 110px; height: 110px; opacity: .9;
+  background: linear-gradient(135deg, transparent 50%, #0B5CAD 50%, #0B5CAD 72%, #38BDF8 72%);
+}
+.slide-canvas[data-slide-theme="corporate_professional"]::before {
+  inset: 0; opacity: .5;
+  background-image: linear-gradient(#E4EEF8 1px, transparent 1px), linear-gradient(90deg, #E4EEF8 1px, transparent 1px);
+  background-size: 34px 34px;
+}
+
+/* ---------------------------------------------------------------------
+   5. DARK EXECUTIVE - black, charcoal, gold
+   --------------------------------------------------------------------- */
+.slide-canvas[data-slide-theme="dark_executive"] {
+  --sc-bg: radial-gradient(120% 140% at 85% 0%, #24242C 0%, #121218 48%, #09090C 100%);
+  --sc-accent: #D4AF37; --sc-panel: rgba(255, 255, 255, .04); --sc-panel-border: rgba(212, 175, 55, .35);
+  --card: #1A1A21; --text: #F5F1E6; --muted: #A59F8E; --soft: #23232B; --border: rgba(212, 175, 55, .38);
+  --primary: #D4AF37; --chosen: rgba(212, 175, 55, .20); --success: #6FCF97; --danger: #EB6B6B;
+  --c1: #D4AF37; --c2: #F3E5AB; --c3: #B8962E; --c4: #8A6F1E; --c5: #E8D48B; --c6: #9C9C9C; --c7: #C9A227; --c8: #FFFFFF;
+  --sc-radius: 10px;
+  --sc-title-font: Georgia, "Times New Roman", Cambria, serif;
+  --sc-title-weight: 700;
+  --sc-title-color: #F5F1E6;
+  --sc-title-spacing: 0;
+  box-shadow: 0 22px 56px rgba(0, 0, 0, .55);
+  padding: calc(var(--sc-pad) + 12px);
+}
+.slide-canvas[data-slide-theme="dark_executive"]::before { inset: 10px; border: 1px solid #D4AF37; border-radius: 4px; opacity: .85; }
+.slide-canvas[data-slide-theme="dark_executive"]::after {
+  left: calc(var(--sc-pad) + 12px); top: 22px; width: 64px; height: 3px; background: #D4AF37; border-radius: 2px;
+}
+.slide-canvas[data-slide-theme="dark_executive"] .option-btn,
+.slide-canvas[data-slide-theme="dark_executive"] .scale-btn { color: var(--text); border-left: 4px solid #D4AF37; }
+.slide-canvas[data-slide-theme="dark_executive"] .entry { border-left: 3px solid #D4AF37; }
+
+/* =====================================================================
+   Mini slide previews (.sp) - same canvas, scaled with container units
+   ===================================================================== */
+.sp {
+  --sc-pad: 4.2cqw;
+  aspect-ratio: 16 / 9;
+  display: flex; flex-direction: column; justify-content: center; gap: 1.6cqw;
+  width: 100%;
+  font-size: 2.1cqw;
+  line-height: 1.25;
+  user-select: none;
+}
+.sp .sp-kicker { font-size: 1.7cqw; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--sc-accent, var(--primary)); }
+.sp .sp-title { margin: 0; font-size: 4.6cqw; line-height: 1.12; }
+.sp .sp-foot { position: absolute !important; left: var(--sc-pad); right: var(--sc-pad); bottom: 2.4cqw; font-size: 1.55cqw; color: var(--muted); display: flex; justify-content: space-between; }
+.sp .sp-body { display: flex; flex-direction: column; gap: 1.1cqw; }
+.sp-center { align-items: center; text-align: center; }
+.sp .sp-sub { font-size: 2.4cqw; color: var(--muted); margin: 0; }
+.sp-hero .sp-title { font-size: 7cqw; }
+.sp-bullets { margin: 0; padding: 0; list-style: none; display: grid; gap: 1.1cqw; }
+.sp-bullets li { display: flex; gap: 1.4cqw; align-items: center; font-size: 2.5cqw; }
+.sp-bullets li::before { content: ""; width: 1.5cqw; height: 1.5cqw; border-radius: 50%; background: var(--sc-accent, var(--primary)); flex: none; }
+.sp-opt { display: flex; align-items: center; justify-content: space-between; gap: 2cqw; padding: 1.3cqw 2cqw; border: 1px solid var(--border); border-radius: 1.4cqw; background: var(--card); font-size: 2.3cqw; font-weight: 700; color: var(--text); }
+.sp-opt i { font-style: normal; font-size: 1.8cqw; color: var(--muted); font-weight: 800; }
+.sp-opt.is-correct { border-color: var(--success); box-shadow: inset 0 0 0 1px var(--success); }
+.sp-opt.is-correct i { color: var(--success); }
+.sp-opt.is-wrong { opacity: .55; }
+.sp-scale { display: flex; gap: 1.6cqw; justify-content: center; }
+.sp-scale b { width: 6.2cqw; height: 6.2cqw; display: grid; place-items: center; border: 2px solid var(--border); border-radius: 50%; font-size: 2.8cqw; background: var(--card); color: var(--text); }
+.sp-scale b.is-on { background: var(--primary); border-color: var(--primary); color: var(--sc-on-primary, #fff); }
+.sp-scale-labels { display: flex; justify-content: space-between; font-size: 1.8cqw; color: var(--muted); }
+.sp-avg { text-align: center; font-size: 2.6cqw; font-weight: 800; color: var(--sc-accent, var(--primary)); }
+.sp-cloud { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6cqw 2cqw; padding: 1cqw; }
+.sp-cloud span { font-weight: 800; line-height: 1; }
+.sp-wrap { container-type: inline-size; width: 100%; }
+.sp-bars { display: flex; align-items: flex-end; gap: 2cqw; height: 18cqw; padding: 1.6cqw 2cqw 0; border-radius: 1.6cqw; background: var(--sc-panel, transparent); border: 1px solid var(--sc-panel-border, transparent); }
+.sp-bars span { display: block; flex: 1 1 0; border-radius: .8cqw .8cqw 0 0; min-height: 2cqw; }
+.sp-hbars { display: grid; gap: 1.1cqw; }
+.sp-hbar { display: grid; grid-template-columns: 17cqw 1fr 5cqw; gap: 1.6cqw; align-items: center; font-size: 2cqw; font-weight: 700; color: var(--text); }
+.sp-hbar span { height: 3cqw; border-radius: 1.5cqw; background: var(--soft); overflow: hidden; }
+.sp-hbar span em { display: block; height: 100%; border-radius: inherit; }
+.sp-hbar b { text-align: right; color: var(--muted); }
+.sp-trophy { font-size: 6cqw; line-height: 1; }
+.sp-thanks .sp-title { font-size: 8cqw; }
+.sp-badge { display: inline-block; padding: .5cqw 1.6cqw; border-radius: 99px; background: var(--sc-accent, var(--primary)); color: var(--sc-badge-ink, #14213D); font-size: 1.8cqw; font-weight: 800; }
+
+/* Theme-specific tweaks for previews */
+.slide-canvas[data-slide-theme="modern_minimal"] { --sc-on-primary: #fff; --sc-badge-ink: #14213D; }
+.slide-canvas[data-slide-theme="creative_gradient"] { --sc-on-primary: #5B21B6; --sc-badge-ink: #4C1D95; }
+.slide-canvas[data-slide-theme="elegant_light"] { --sc-on-primary: #F6EFE5; --sc-badge-ink: #F6EFE5; }
+.slide-canvas[data-slide-theme="elegant_light"] .sp-badge { background: #2B2320; }
+.slide-canvas[data-slide-theme="corporate_professional"] { --sc-on-primary: #fff; --sc-badge-ink: #fff; }
+.slide-canvas[data-slide-theme="dark_executive"] { --sc-on-primary: #121218; --sc-badge-ink: #121218; }
+.sp[data-slide-theme="corporate_professional"] .sp-title { font-size: 4.2cqw; }
+.sp[data-slide-theme="corporate_professional"].sp-hero { justify-content: flex-start; }
+.sp[data-slide-theme="corporate_professional"].sp-hero .sp-title { font-size: 6.2cqw; padding-top: 3.5cqw !important; padding-bottom: 3.5cqw !important; }
+.sp[data-slide-theme="creative_gradient"] .sp-opt { background: rgba(255,255,255,.18); backdrop-filter: blur(6px); }
+
+/* =====================================================================
+   Theme picker (create / edit presentation) and gallery
+   ===================================================================== */
+.theme-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin: 0; padding: 0; border: 0; }
+.theme-picker legend { padding: 0; margin-bottom: 10px; font-weight: 800; }
+.theme-choice { position: relative; display: block; cursor: pointer; }
+.theme-choice input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; z-index: 3; margin: 0; }
+.theme-choice-card { display: grid; gap: 8px; padding: 8px; border: 2px solid var(--border, #D8E0EC); border-radius: 16px; background: #fff; transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.theme-choice:hover .theme-choice-card { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(20, 33, 61, .12); }
+.theme-choice input:focus-visible + .theme-choice-card { outline: 3px solid #FFB020; outline-offset: 2px; }
+.theme-choice input:checked + .theme-choice-card { border-color: #FFB020; box-shadow: 0 0 0 3px rgba(255, 176, 32, .28); }
+.theme-choice-card .sp { border-radius: 10px; --sc-radius: 10px; pointer-events: none; }
+.theme-choice-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 2px; }
+.theme-choice-name { font-weight: 800; color: #14213D; font-size: .95rem; }
+.theme-choice-tag { display: block; color: #64748B; font-size: .78rem; }
+.theme-swatches-row { display: flex; gap: 4px; }
+.theme-swatches-row i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(20, 33, 61, .18); }
+.theme-choice input:checked + .theme-choice-card::after { content: "\2713"; position: absolute; top: 14px; right: 14px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #FFB020; color: #14213D; font-weight: 900; font-size: .85rem; z-index: 2; }
+.theme-preview-btn { margin-top: 12px; }
+
+.theme-gallery { display: grid; gap: 28px; }
+.theme-gallery-block { padding: 20px; border: 1px solid #E2E8F0; border-radius: 20px; background: #fff; box-shadow: 0 8px 24px rgba(20, 33, 61, .06); }
+.theme-gallery-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.theme-gallery-head h2 { margin: 0; }
+.theme-gallery-head p { margin: 4px 0 0; }
+.theme-slides-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.theme-slide-fig { margin: 0; display: grid; gap: 6px; }
+.theme-slide-fig figcaption { font-size: .78rem; font-weight: 800; color: #64748B; letter-spacing: .06em; text-transform: uppercase; }
+@media (max-width: 1100px) { .theme-slides-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .theme-slides-grid { grid-template-columns: 1fr; } .theme-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Modal preview (live theme preview while choosing) */
+.theme-preview-modal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 640px) { .theme-preview-modal-grid { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------------
+   The app shell forces dark title text on light pages. Inside a slide canvas the
+   THEME decides the title colour, so re-assert it with higher specificity.
+   --------------------------------------------------------------------- */
+body[data-theme="linen"] .slide-canvas #question,
+body[data-theme="linen"] .slide-canvas h1,
+body[data-theme="linen"] .slide-canvas .sp-title,
+body[data-theme="linen"] .audience-card.slide-canvas h1 {
+  color: var(--sc-title-color, var(--text)) !important;
+  -webkit-text-fill-color: var(--sc-title-color, var(--text)) !important;
+}
+body[data-theme="linen"] .slide-canvas .eyebrow,
+body[data-theme="linen"] .slide-canvas .audience-question-label { color: var(--sc-accent, var(--primary)) !important; }
+body[data-theme="linen"] .slide-canvas .muted,
+body[data-theme="linen"] .slide-canvas .audience-message { color: var(--muted) !important; }
+/* the audience card is a slide canvas: the app's white card style must not override the theme */
+body[data-theme="linen"] .audience-card.slide-canvas {
+  background: var(--sc-bg) !important;
+  border: 1px solid var(--sc-panel-border, var(--border)) !important;
+  box-shadow: 0 16px 40px rgba(20, 33, 61, .16);
+}
+body[data-theme="linen"] .slide-canvas .option-btn,
+body[data-theme="linen"] .slide-canvas .scale-btn { color: var(--text) !important; background: var(--card) !important; border-color: var(--border) !important; }
+body[data-theme="linen"] .slide-canvas .option-btn:hover:not(:disabled),
+body[data-theme="linen"] .slide-canvas .scale-btn:hover:not(:disabled) { background: var(--soft) !important; border-color: var(--primary) !important; }
+body[data-theme="linen"] .slide-canvas .option-btn.chosen,
+body[data-theme="linen"] .slide-canvas .scale-btn.chosen { background: var(--chosen) !important; border-color: var(--primary) !important; color: var(--text) !important; }
+body[data-theme="linen"] .slide-canvas .option-btn.correct { border-color: var(--success) !important; }
+body[data-theme="linen"] .slide-canvas .option-btn.wrong { border-color: var(--danger) !important; }

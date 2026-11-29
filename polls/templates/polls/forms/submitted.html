@@ -1,0 +1,35 @@
+{% extends "polls/base.html" %}
+{% block title %}Response Recorded · {{ form.title }}{% endblock %}
+{% block content %}
+<div class="form-system-card" style="max-width:640px;margin:60px auto;background:#fff;border-radius:16px;padding:40px;box-shadow:0 8px 30px rgba(20,33,61,0.08);text-align:center;">
+  <div style="font-size:3.5rem;margin-bottom:16px;">🎉</div>
+  <h2 style="font-size:1.75rem;color:#14213D;margin-bottom:12px;">{{ form.title }}</h2>
+  <div style="background:rgba(255,176,32,0.12);border-left:4px solid #FFB020;padding:16px;border-radius:8px;text-align:left;margin-bottom:24px;">
+    <p style="margin:0;color:#14213D;font-weight:550;font-size:1rem;">{{ confirmation_message }}</p>
+  </div>
+
+  {% if form.is_quiz and score is not None and form.show_quiz_score %}
+    <div style="background:#F8FAFC;border:1.5px solid #E2E8F0;border-radius:12px;padding:20px;margin-bottom:24px;">
+      <span style="font-size:0.85rem;color:#64748B;text-transform:uppercase;font-weight:700;letter-spacing:0.05em;">Your Quiz Score</span>
+      <div style="font-size:2.2rem;font-weight:800;color:#14213D;margin:8px 0;">
+        {{ score }} <span style="font-size:1.2rem;color:#64748B;font-weight:500;">/ {{ max_score }} pts</span>
+      </div>
+      <div style="font-size:0.95rem;color:#0D9488;font-weight:600;">
+        ({{ percentage|floatformat:1 }}% Correct)
+      </div>
+    </div>
+  {% endif %}
+
+  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+    {% if form.allow_multiple_submissions %}
+      <a href="{% url 'public_form_view' form.share_code %}" class="btn">Submit another response</a>
+    {% endif %}
+    {% if user.is_authenticated and form.owner == user %}
+      <a href="{% url 'form_responses_view' form.pk %}" class="btn secondary">View All Responses</a>
+      <a href="{% url 'form_editor' form.pk %}" class="btn secondary">Edit Form</a>
+    {% else %}
+      <a href="{% url 'home' %}" class="btn secondary">Return to AgenticX Voice</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

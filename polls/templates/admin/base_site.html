@@ -1,0 +1,15 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | AgenticX Voice Admin{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'polls/css/admin-theme.css' %}?v=site-redesign-9">
+{% endblock %}
+
+{% block branding %}
+  <div id="site-name"><a href="{% url 'admin:index' %}">AgenticX Voice <span>Administration</span></a></div>
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

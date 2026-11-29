@@ -1,0 +1,85 @@
+{% extends "polls/base.html" %}
+{% load static %}
+{% block title %}{{ presentation.title }}{% endblock %}
+{% block body_class %}audience-page{% endblock %}
+{% block main_class %}audience-main{% endblock %}
+{% block content %}
+<div id="app" class="audience audience-live-shell" data-code="{{ presentation.join_code }}">
+  <header class="audience-header" data-motion="rise">
+    <a class="brand" href="{% url 'home' %}" aria-label="AgenticX Voice home">
+      <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="30" height="30">
+      <span>AgenticX <span class="brand-voice">Voice</span></span>
+    </a>
+    <span class="audience-connection" id="connection-state"><i></i> LIVE</span>
+  </header>
+
+  <!-- Synchronized Live Timer Bar -->
+  <div class="audience-timer-bar" id="audience-timer-bar" role="timer" aria-label="Time remaining" hidden>
+    <div class="audience-timer-info">
+      <span class="timer-icon" aria-hidden="true">⏱</span>
+      <span id="audience-timer-clock">00:30</span>
+    </div>
+    <div class="audience-timer-track">
+      <div class="audience-timer-fill" id="audience-timer-fill"></div>
+    </div>
+  </div>
+
+  <p class="connection-message audience-connection-card" id="status" role="status" aria-live="polite" data-motion="rise">Connecting to your presentation…</p>
+
+  <section class="card audience-card name-card" id="name-card" aria-labelledby="name-card-title" hidden data-motion="rise">
+    <span class="eyebrow">QUICK INTRO</span>
+    <h1 id="name-card-title">What should we call you?</h1>
+    <p class="muted">Your name will appear on the quiz leaderboard.</p>
+    <label class="sr-only" for="name-input">Your name</label>
+    <input type="text" id="name-input" maxlength="24" placeholder="Your name" autocomplete="nickname">
+    <div class="audience-actions">
+      <button class="btn" id="name-save" type="button">Join the quiz <span aria-hidden="true">→</span></button>
+      <button class="btn secondary" id="name-skip" type="button">Continue as guest</button>
+    </div>
+  </section>
+
+  <section class="card audience-card audience-question-card slide-canvas" id="poll" hidden aria-live="polite" aria-labelledby="question" data-motion="rise" data-slide-theme="{{ presentation.slide_theme }}"{% if presentation.canvas_style %} style="{{ presentation.canvas_style }}"{% endif %}{% if presentation.background_url %} data-bg{% endif %}{% if presentation.rtl %} dir="rtl"{% endif %}>
+    {% if presentation.brand_logo_url %}<img class="slide-brand-logo" src="{{ presentation.brand_logo_url }}" alt="">{% endif %}
+    <span class="eyebrow audience-question-label">YOUR QUESTION</span>
+    <h1 id="question"></h1>
+    <div id="audience-image-wrap" style="text-align:center;margin:12px 0;display:none;">
+      <img id="audience-image" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Question Banner" style="max-height:190px;max-width:100%;border-radius:12px;border:1px solid var(--border);display:inline-block;">
+    </div>
+    <div id="body"></div>
+    <p class="audience-message" id="message" aria-live="polite"></p>
+  </section>
+
+  <!-- Presentation Concluded Card -->
+  <section class="card audience-card session-ended-card" id="session-ended-card" aria-labelledby="session-ended-title" hidden data-motion="rise">
+    <span class="ended-icon" aria-hidden="true">🎉</span>
+    <span class="eyebrow">SESSION CONCLUDED</span>
+    <h1 id="session-ended-title">Thank you for participating!</h1>
+    <p class="muted">The presenter has wrapped up this live interaction. Your responses have been saved.</p>
+    <div class="ended-stats-strip" id="ended-stats-strip" hidden>
+      <div class="ended-score-wrap">
+        <span class="kpi-label">YOUR FINAL QUIZ SCORE</span>
+        <div class="ended-score-val" id="ended-total-score">0 pts</div>
+        <p class="ended-rank" id="ended-rank" hidden></p>
+      </div>
+      <ol class="leaderboard ended-podium" id="ended-podium" aria-label="Top players" hidden></ol>
+    </div>
+    <div style="margin-top:20px;">
+      <a class="btn secondary" href="{% url 'home' %}">← Join Another Presentation</a>
+    </div>
+  </section>
+
+  <p class="audience-footnote" id="audience-footnote">Your response is anonymous unless you choose a quiz name.</p>
+</div>
+
+<!-- Floating Emoji Live Reactions Bar -->
+<nav class="audience-reaction-bar" id="audience-reaction-bar" aria-label="Live reactions">
+  <button class="reaction-tap-btn" data-emoji="❤️" type="button" aria-label="Heart">❤️</button>
+  <button class="reaction-tap-btn" data-emoji="🔥" type="button" aria-label="Fire">🔥</button>
+  <button class="reaction-tap-btn" data-emoji="👏" type="button" aria-label="Clap">👏</button>
+  <button class="reaction-tap-btn" data-emoji="💡" type="button" aria-label="Idea">💡</button>
+  <button class="reaction-tap-btn" data-emoji="🎉" type="button" aria-label="Party">🎉</button>
+</nav>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'polls/js/audience.js' %}?v=3"></script>
+{% endblock %}

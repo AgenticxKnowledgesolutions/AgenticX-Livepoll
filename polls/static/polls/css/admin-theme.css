@@ -1,0 +1,156 @@
+:root {
+  color-scheme: light;
+  --primary: #14213D;
+  --secondary: #0B1322;
+  --accent: #FFB020;
+  --header-bg: #14213D;
+  --header-color: #ffffff;
+  --breadcrumbs-bg: #e8e2e5;
+  --breadcrumbs-link-fg: #14213D;
+  --link-fg: #14213D;
+  --link-hover-color: #8a5a00;
+  --button-bg: #14213D;
+  --button-hover-bg: #263a5f;
+  --default-button-bg: #FFB020;
+  --default-button-hover-bg: #e69b0b;
+  --selected-row: #fff8e9;
+}
+
+body {
+  background: #F1ECEE;
+  color: #14213D;
+}
+
+#header {
+  border-bottom: 4px solid #FFB020;
+  background: #14213D;
+  color: #ffffff;
+}
+
+#branding a,
+#user-tools,
+#user-tools a {
+  color: #ffffff;
+}
+
+#branding span {
+  color: #FFB020;
+}
+
+.breadcrumbs {
+  background: #e8e2e5;
+  color: #34425c;
+}
+
+.breadcrumbs a,
+a:link,
+a:visited {
+  color: #14213D;
+}
+
+a:hover,
+a:focus {
+  color: #8a5a00;
+}
+
+.module,
+.inline-group,
+#changelist-filter,
+#toolbar,
+.dashboard .module table {
+  border: 1px solid rgba(20, 33, 61, .13);
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(20, 33, 61, .05);
+}
+
+.module h2,
+.module caption,
+.inline-group h2 {
+  background: #14213D;
+  color: #ffffff;
+}
+
+input,
+textarea,
+select,
+.selector select {
+  border-color: rgba(20, 33, 61, .22);
+  border-radius: 4px;
+  background-color: #ffffff;
+  color: #14213D;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: #c18000;
+  outline: 2px solid rgba(255, 176, 32, .3);
+}
+
+button,
+input[type="submit"],
+input[type="button"],
+.button,
+a.button {
+  border: 1px solid #14213D;
+  border-radius: 4px;
+  background: #14213D;
+  color: #ffffff;
+}
+
+button:hover,
+input[type="submit"]:hover,
+input[type="button"]:hover,
+.button:hover,
+a.button:hover {
+  background: #263a5f;
+  color: #ffffff;
+}
+
+.submit-row input.default,
+input.default,
+.object-tools a:link,
+.object-tools a:visited {
+  border-color: #e69b0b;
+  background: #FFB020;
+  color: #14213D;
+}
+
+.submit-row input.default:hover,
+input.default:hover,
+.object-tools a:hover {
+  background: #e69b0b;
+  color: #14213D;
+}
+
+tr:nth-child(odd),
+.row1 {
+  background: #faf8f8;
+}
+
+tr.selected,
+tr.selected td,
+tr.selected th {
+  background: #fff8e9;
+}
+
+#nav-sidebar {
+  border-right-color: rgba(20, 33, 61, .14);
+  background: #ffffff;
+}
+
+#nav-sidebar .current-model {
+  border-left: 3px solid #FFB020;
+  background: #fff8e9;
+}
+
+@media (max-width: 767px) {
+  #header {
+    padding: 12px 16px;
+  }
+
+  .breadcrumbs {
+    padding: 10px 16px;
+  }
+}

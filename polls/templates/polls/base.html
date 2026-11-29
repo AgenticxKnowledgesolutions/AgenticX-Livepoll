@@ -1,0 +1,262 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AgenticX Voice: live polls, quizzes, word clouds and Q&amp;A that let every person in the room be heard.">
+  <meta name="theme-color" content="#14213d">
+  <meta property="og:title" content="AgenticX Voice">
+  <meta property="og:description" content="Live polls, quizzes, word clouds and Q&amp;A for every audience.">
+  <title>{% block title %}AgenticX Voice · Hear Every Voice in the Room{% endblock %}</title>
+  <link rel="icon" type="image/jpeg" href="{% static 'polls/img/agenticx-logo.jpg' %}">
+  <link rel="preload" href="{% static 'polls/fonts/inter-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'polls/css/style.css' %}?v=responsive-v3">
+  <link rel="stylesheet" href="{% static 'polls/css/slide-themes.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'polls/css/ui-kit.css' %}?v=20">
+</head>
+<body class="{% block body_class %}{% endblock %}{% if show_shell %} authenticated-shell{% endif %}" data-theme="linen">
+  <header class="topbar app-topbar" data-motion="drop">
+    {% if show_shell %}
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="false" aria-label="Open navigation menu">
+      <span class="sidebar-toggle-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+    </button>
+    {% endif %}
+    <a class="brand" href="{% url 'home' %}" aria-label="AgenticX Voice home">
+      <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="34" height="34">
+      <span>AgenticX <span class="brand-voice">Voice</span></span>
+    </a>
+    {% if request.resolver_match.url_name == 'home' %}
+      <nav class="home-nav" id="home-primary-nav" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#use-cases">Use Cases</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="home-nav-actions">
+        <div class="home-nav-account">
+          <a class="home-login-btn" href="#login-card" data-focus-login>Log in</a>
+        </div>
+        <button class="mobile-nav-toggle" id="mobile-nav-toggle" type="button" aria-controls="mobile-sidebar-drawer" aria-expanded="false" aria-label="Open mobile navigation menu">
+          <span aria-hidden="true">☰</span>
+        </button>
+      </div>
+    {% elif user.is_authenticated %}
+      <a class="topbar-account" href="{% url 'profile' %}" title="View profile & account settings"><span class="account-avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span><span>{{ user.get_username }}</span></a>
+    {% else %}
+      <nav aria-label="Main navigation">
+        <a class="btn small" href="{% url 'home' %}#login-card">Log in</a>
+      </nav>
+    {% endif %}
+  </header>
+
+  {% if show_shell %}
+    <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+    <aside class="workspace-sidebar" id="app-sidebar" data-motion="left" aria-label="Workspace">
+      <div class="workspace-sidebar-intro">
+        <a class="sidebar-brand" href="{% url 'dashboard' %}">
+          <img src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="" width="34" height="34">
+          <span>AgenticX <b>Voice</b></span>
+        </a>
+        <button class="sidebar-close" id="sidebar-close" type="button" aria-label="Close navigation menu">✕</button>
+      </div>
+      <nav class="workspace-nav" aria-label="Workspace navigation">
+        {% with name=request.resolver_match.url_name %}
+        <a class="sidebar-link" href="{% url 'dashboard' %}"{% if name == 'dashboard' %} aria-current="page"{% endif %}>
+          <span class="sidebar-icon" aria-hidden="true">⌂</span> Dashboard
+        </a>
+        <span class="sidebar-section-label">LIVEPOLL</span>
+        <a class="sidebar-link" href="{% url 'presentations_list' %}"{% if name == 'presentations_list' or name == 'presentation_create' or name == 'manage' or name == 'presentation_responses' or name == 'presentation_report' or name == 'presentation_sessions' or name == 'theme_gallery' %} aria-current="page"{% endif %}>
+          <span class="sidebar-icon" aria-hidden="true">▤</span> Presentations
+        </a>
+        <span class="sidebar-section-label">FORMS</span>
+        <a class="sidebar-link" href="{% url 'forms_dashboard' %}"{% if name == 'forms_dashboard' or name == 'form_responses_view' or name == 'form_create' %} aria-current="page"{% endif %}>
+          <span class="sidebar-icon" aria-hidden="true">☰</span> Forms
+        </a>
+        <span class="sidebar-section-label">ACCOUNT</span>
+        <a class="sidebar-link" href="{% url 'profile' %}"{% if name == 'profile' or name == 'password_change' %} aria-current="page"{% endif %}>
+          <span class="sidebar-icon" aria-hidden="true">☺</span> Profile
+        </a>
+        {% if user.is_staff or user.is_superuser %}
+        <a class="sidebar-link" href="{% url 'platform_admin' %}"{% if name == 'platform_admin' %} aria-current="page"{% endif %}>
+          <span class="sidebar-icon" aria-hidden="true">⛨</span> Admin
+        </a>
+        {% endif %}
+        {% endwith %}
+      </nav>
+      <div class="workspace-sidebar-footer">
+        <span class="sidebar-user"><span class="account-avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span><span class="sidebar-user-name">{{ user.get_username }}</span></span>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button class="sidebar-link logout-link" type="submit"><span class="sidebar-icon" aria-hidden="true">↪</span> Log out</button>
+        </form>
+      </div>
+    </aside>
+  {% endif %}
+
+  <main class="{% block main_class %}container{% endblock %}{% if user.is_authenticated and request.resolver_match.url_name != 'present' and request.resolver_match.url_name != 'audience' and request.resolver_match.url_name != 'home' and request.resolver_match.url_name != 'form_editor' and request.resolver_match.url_name != 'public_form_view' and request.resolver_match.url_name != 'form_view' %} workspace-main{% endif %}">
+    {% if messages %}
+      <div class="messages" aria-live="polite">
+        {% for message in messages %}
+          <div class="alert {{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  {% if request.resolver_match.url_name == 'home' %}
+    <footer class="site-footer home-footer" data-motion="rise">
+      <div class="home-footer-inner">
+        <div class="home-footer-brand">
+          <a class="footer-brand" href="{% url 'home' %}">
+            <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="36" height="36">
+            <span>AgenticX <span class="brand-voice">Voice</span></span>
+          </a>
+          <p>A live audience interaction platform for polls, quizzes, feedback and shared ideas.</p>
+        </div>
+        <div class="home-footer-col">
+          <h3>Product</h3>
+          <a href="#features">Features</a>
+          <a href="#use-cases">Use Cases</a>
+          <a href="#faq">FAQ</a>
+          <a href="{% url 'dashboard' %}#templates-section">Templates</a>
+        </div>
+        <div class="home-footer-col">
+          <h3>Resources</h3>
+          <a href="#how-it-works">How it works</a>
+          <a href="#remote">Presenter remote</a>
+          <a href="{% url 'join' %}">Join a presentation</a>
+        </div>
+        <div class="home-footer-col">
+          <h3>Account</h3>
+          {% if user.is_authenticated %}
+            <a href="{% url 'dashboard' %}">Workspace</a>
+            <a href="{% url 'profile' %}">Profile &amp; settings</a>
+          {% else %}
+            <a href="#login-card" data-focus-login>Log in</a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="home-footer-bottom">
+        <span>&copy; {% now "Y" %} AgenticX Voice. All rights reserved.</span>
+        <a href="{% url 'join' %}">Join with a code</a>
+      </div>
+    </footer>
+  {% elif not user.is_authenticated %}
+    <footer class="site-footer" data-motion="rise">
+      <div class="site-footer-inner">
+        <div class="footer-col brand-col">
+          <div class="footer-brand">
+            <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="36" height="36">
+            <span>AgenticX <span class="brand-voice">Voice</span></span>
+          </div>
+          <p class="muted" style="font-size:0.88rem;margin-top:10px;line-height:1.6;">
+            The real-time interaction platform for live polls, speed quizzes, honest feedback, and shared consensus.
+          </p>
+          <div class="footer-badge-line" style="margin-top:12px;">
+            <span class="badge footer-product-note">● Live sessions · No downloads for guests</span>
+          </div>
+        </div>
+        <div class="footer-col">
+          <h4>Product</h4>
+          <ul>
+            <li><a href="{% url 'home' %}#features">Live Polling</a></li>
+            <li><a href="{% url 'home' %}#features">Interactive Quizzes</a></li>
+            <li><a href="{% url 'home' %}#features">Word Clouds</a></li>
+            <li><a href="{% url 'home' %}#features">Q&amp;A with Upvoting</a></li>
+            <li><a href="{% url 'home' %}#features">Pin on Image Heatmaps</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Capabilities</h4>
+          <ul>
+            <li><a href="{% url 'home' %}#features">AI Presentation Generator</a></li>
+            <li><a href="{% url 'home' %}#features">Smartphone Remote</a></li>
+            <li><a href="{% url 'home' %}#features">Real-time results</a></li>
+            <li><a href="{% url 'presentations_list' %}#templates-section">Templates Gallery</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Account</h4>
+          <ul>
+            {% if user.is_authenticated %}
+              <li><a href="{% url 'dashboard' %}">Workspace Dashboard</a></li>
+              <li><a href="{% url 'profile' %}">Profile &amp; Settings</a></li>
+              {% if user.is_staff %}
+                <li><a href="{% url 'platform_admin' %}">Platform Admin</a></li>
+              {% endif %}
+            {% else %}
+              <li><a href="{% url 'home' %}#login-card">Log in</a></li>
+              <li><a href="{% url 'join' %}">Join with Code</a></li>
+            {% endif %}
+          </ul>
+        </div>
+      </div>
+      <div class="site-footer-bottom">
+        <div class="footer-copy">
+          &copy; {% now "Y" %} AgenticX Inc. All rights reserved.
+        </div>
+        <div class="footer-bottom-links">
+          <span>Built for live conversations</span>
+          <span>&middot;</span>
+          <span>Guests can join without an account</span>
+        </div>
+      </div>
+    </footer>
+  {% endif %}
+  {% if request.resolver_match.url_name == 'home' %}
+    <!-- Mobile Slide-out Sidebar Drawer -->
+    <div class="mobile-drawer-backdrop" id="mobile-drawer-backdrop" hidden></div>
+    <aside class="mobile-sidebar-drawer" id="mobile-sidebar-drawer" role="dialog" aria-modal="true" aria-label="Mobile Navigation" hidden>
+      <div class="mobile-drawer-header">
+        <a class="brand" href="{% url 'home' %}" aria-label="AgenticX Voice home">
+          <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="32" height="32">
+          <span>AgenticX <span class="brand-voice">Voice</span></span>
+        </a>
+        <button class="mobile-drawer-close" id="mobile-drawer-close" type="button" aria-label="Close navigation menu">
+          <span aria-hidden="true">✕</span>
+        </button>
+      </div>
+
+      <nav class="mobile-drawer-nav" aria-label="Mobile primary navigation">
+        <span class="mobile-drawer-section-label">EXPLORE</span>
+        <a class="mobile-drawer-link" href="#features">
+          <span class="mobile-drawer-icon" aria-hidden="true">✦</span>
+          <span>Features</span>
+        </a>
+        <a class="mobile-drawer-link" href="#use-cases">
+          <span class="mobile-drawer-icon" aria-hidden="true">🎯</span>
+          <span>Use Cases</span>
+        </a>
+        <a class="mobile-drawer-link" href="#how-it-works">
+          <span class="mobile-drawer-icon" aria-hidden="true">📖</span>
+          <span>How it works</span>
+        </a>
+        <a class="mobile-drawer-link" href="#faq">
+          <span class="mobile-drawer-icon" aria-hidden="true">❓</span>
+          <span>FAQ</span>
+        </a>
+      </nav>
+
+      <div class="mobile-drawer-account-section">
+        <span class="mobile-drawer-section-label">GET STARTED</span>
+        {% if user.is_authenticated %}
+          <a class="btn primary full-width mobile-drawer-cta" href="{% url 'dashboard' %}">Go to Workspace →</a>
+          <a class="btn secondary full-width" href="{% url 'forms_dashboard' %}" style="margin-top:6px;">📋 Forms Dashboard</a>
+          <a class="btn secondary full-width" href="{% url 'profile' %}" style="margin-top:6px;">Profile ({{ user.get_username }})</a>
+        {% else %}
+          <a class="btn primary full-width mobile-drawer-cta" href="#login-card" data-focus-login>Log in</a>
+        {% endif %}
+      </div>
+
+      <div class="mobile-drawer-tagline">
+        <span>Make every voice count.</span>
+      </div>
+    </aside>
+  {% endif %}
+
+  <script src="{% static 'polls/js/motion.js' %}?v=global-motion-1"></script>
+  {% if show_shell %}<script src="{% static 'polls/js/app-shell.js' %}?v=1"></script>{% endif %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

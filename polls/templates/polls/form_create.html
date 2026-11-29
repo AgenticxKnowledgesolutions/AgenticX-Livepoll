@@ -1,0 +1,577 @@
+{% extends "polls/base.html" %}
+{% load static %}
+
+{% block title %}Create Form · Google Forms Format · AgenticX Voice{% endblock %}
+{% block main_class %}workspace-main google-form-builder-main{% endblock %}
+
+{% block content %}
+<div class="google-form-wrapper" style="min-height:calc(100vh - 72px);background:#F0F4F8;padding:24px clamp(12px, 3vw, 24px) 90px;">
+  <div class="google-form-container" style="max-width:770px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
+    
+    <!-- Top Navigation Breadcrumb -->
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px;margin-bottom:4px;">
+      <a class="back-link" href="{% url 'dashboard' %}" style="color:#526078;font-weight:700;font-size:0.88rem;display:inline-flex;align-items:center;gap:6px;">
+        ← Back to Workspace
+      </a>
+      <span style="font-size:0.75rem;font-weight:800;color:#059669;background:rgba(16,185,129,0.12);padding:3px 10px;border-radius:999px;">
+        ● GOOGLE FORMS FORMAT
+      </span>
+    </div>
+
+    <form method="post" action="{% url 'form_create' %}" id="google-form-builder" data-motion="rise">
+      {% csrf_token %}
+      <input type="hidden" name="questions_json" id="questions-json-input" value="">
+
+      <!-- ==============================================================
+           1. GOOGLE FORMS HEADER CARD
+      =============================================================== -->
+      <div class="google-form-card google-form-header-card" style="background:#FFFFFF;border-radius:16px;border:1.5px solid rgba(20,33,61,0.12);box-shadow:0 4px 18px rgba(20,33,61,0.06);overflow:hidden;margin-bottom:16px;">
+        <div class="google-form-accent-stripe" style="height:10px;width:100%;background:linear-gradient(90deg, #14213D 0%, #FFB020 60%, #F59E0B 100%);"></div>
+        <div class="google-form-card-body" style="padding:28px 28px 20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <span class="form-header-badge" style="font-size:0.72rem;font-weight:850;color:#D97706;letter-spacing:0.1em;">ONLINE FORM BUILDER</span>
+            <span style="font-size:0.78rem;color:#64748B;">Questions auto-sync live</span>
+          </div>
+
+          <!-- Form Title Input (Google Forms Style) -->
+          <input type="text" name="title" id="gf-main-title" class="gf-title-input" required
+                 value="Untitled Form" placeholder="Form title" 
+                 style="width:100%;font-size:clamp(1.75rem, 4vw, 2.3rem);font-weight:850;color:#14213D;border:none;border-bottom:2px solid transparent;background:transparent;outline:none;padding:4px 0 8px;transition:border-color .2s ease;font-family:inherit;">
+          
+          <!-- Form Description Input (Google Forms Style) -->
+          <textarea name="form_description" id="gf-main-desc" class="gf-desc-input" rows="2"
+                    placeholder="Form description (e.g. Please take 2 minutes to complete this survey. Your feedback is appreciated!)"
+                    style="width:100%;font-size:0.98rem;color:#526078;border:none;border-bottom:1.5px solid transparent;background:transparent;outline:none;padding:8px 0;resize:vertical;font-family:inherit;line-height:1.5;margin-top:4px;"></textarea>
+          
+          <div class="form-meta-row" style="display:flex;align-items:center;justify-content:space-between;padding-top:14px;border-top:1px solid rgba(20,33,61,0.09);margin-top:12px;font-size:0.78rem;">
+            <span style="color:#DC2626;font-weight:700;">* Indicates required question</span>
+            <span style="color:#059669;font-weight:750;display:inline-flex;align-items:center;gap:6px;">
+              <i style="width:7px;height:7px;border-radius:50%;background:#10B981;display:inline-block;"></i> Real-Time Responses Enabled
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==============================================================
+           2. INSTANT AI DRAFT CARD (Google Forms Card)
+      =============================================================== -->
+      <div class="google-form-card" style="background:#FFFFFF;border-radius:16px;border:1.5px solid rgba(255,176,32,0.35);box-shadow:0 4px 18px rgba(255,176,32,0.08);overflow:hidden;margin-bottom:16px;">
+        <div style="background:rgba(255,176,32,0.12);padding:10px 24px;border-bottom:1px solid rgba(255,176,32,0.25);display:flex;align-items:center;justify-content:space-between;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:1.15rem;">✨</span>
+            <strong style="color:#14213D;font-size:0.92rem;letter-spacing:0.02em;">INSTANT AI FORM DRAFT</strong>
+          </div>
+          <span style="font-size:0.75rem;color:#78350F;font-weight:750;">Type a topic or click a chip below</span>
+        </div>
+
+        <div style="padding:20px 24px;">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+            <input type="text" id="ai-topic-input" name="ai_topic" class="form-input-text" 
+                   placeholder="e.g. Employee Engagement Pulse / Customer Feedback / Course Evaluation"
+                   style="flex:1 1 280px;min-height:44px;padding:10px 14px;border:1.5px solid rgba(255,176,32,0.45);border-radius:10px;background:#FAFAFC;font-size:0.95rem;">
+            
+            <select id="ai-count-select" name="count" style="min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid rgba(20,33,61,0.16);font-size:0.88rem;font-weight:700;color:#14213D;background:#fff;">
+              <option value="3">3 questions</option>
+              <option value="4" selected>4 questions</option>
+              <option value="5">5 questions</option>
+              <option value="8">8 questions</option>
+            </select>
+
+            <button type="button" class="btn btn-gold" id="btn-trigger-ai" style="min-height:44px;padding:0 20px;font-weight:850;font-size:0.9rem;border-radius:10px;border:none;cursor:pointer;">
+              ✨ Generate with AI
+            </button>
+          </div>
+
+          <!-- Preset Chips -->
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span style="font-size:0.76rem;color:#64748B;font-weight:700;margin-right:2px;">Quick Templates:</span>
+            <button type="button" class="form-preset-chip" data-title="Team Sprint Pulse" data-desc="Quick feedback on sprint cadence, deliverables, and team momentum." data-topic="Sprint Retrospective and Team Health Check" style="padding:4px 10px;border-radius:999px;font-size:0.75rem;background:#fff;border:1px solid rgba(20,33,61,0.15);cursor:pointer;font-weight:600;">⚡ Sprint Pulse</button>
+            <button type="button" class="form-preset-chip" data-title="Event & Keynote Feedback" data-desc="Share your thoughts on the event speakers, content, and organization." data-topic="Conference Event and Keynote Speaker Feedback" style="padding:4px 10px;border-radius:999px;font-size:0.75rem;background:#fff;border:1px solid rgba(20,33,61,0.15);cursor:pointer;font-weight:600;">🎤 Event Feedback</button>
+            <button type="button" class="form-preset-chip" data-title="Customer Satisfaction Survey" data-desc="Help us understand your experience and where we can improve." data-topic="Customer Satisfaction and Product Usability Survey" style="padding:4px 10px;border-radius:999px;font-size:0.75rem;background:#fff;border:1px solid rgba(20,33,61,0.15);cursor:pointer;font-weight:600;">⭐ Customer CSAT</button>
+            <button type="button" class="form-preset-chip" data-title="Product Feature Voting" data-desc="Vote on the top features you would like our team to build next." data-topic="Product Feature Requests and Prioritization" style="padding:4px 10px;border-radius:999px;font-size:0.75rem;background:#fff;border:1px solid rgba(20,33,61,0.15);cursor:pointer;font-weight:600;">💡 Feature Voting</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==============================================================
+           3. LIVE GOOGLE FORMS QUESTIONS CONTAINER (Scroll Down)
+      =============================================================== -->
+      <div id="questions-list-container" style="display:flex;flex-direction:column;gap:16px;">
+        <!-- Question cards will be dynamically injected here in Google Form format -->
+      </div>
+
+      <!-- ==============================================================
+           4. GOOGLE FORMS ACTION BAR (Add Questions)
+      =============================================================== -->
+      <div class="google-form-card" style="background:#FFFFFF;border-radius:16px;border:1.5px dashed rgba(20,33,61,0.22);padding:18px 24px;text-align:center;box-shadow:0 4px 14px rgba(20,33,61,0.03);margin-bottom:18px;">
+        <div style="font-size:0.78rem;font-weight:850;color:#64748B;letter-spacing:0.08em;margin-bottom:10px;">ADD QUESTION TO FORM</div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="gf-btn-add" id="add-mc-btn" style="display:inline-flex;align-items:center;gap:6px;padding:9px 18px;border-radius:999px;border:1.5px solid rgba(20,33,61,0.18);background:#fff;color:#14213D;font-weight:750;font-size:0.88rem;cursor:pointer;transition:all .15s ease;">
+            <span>🔘</span> Multiple Choice
+          </button>
+          <button type="button" class="gf-btn-add" id="add-scale-btn" style="display:inline-flex;align-items:center;gap:6px;padding:9px 18px;border-radius:999px;border:1.5px solid rgba(20,33,61,0.18);background:#fff;color:#14213D;font-weight:750;font-size:0.88rem;cursor:pointer;transition:all .15s ease;">
+            <span>📶</span> Rating Scale (1-5)
+          </button>
+          <button type="button" class="gf-btn-add" id="add-text-btn" style="display:inline-flex;align-items:center;gap:6px;padding:9px 18px;border-radius:999px;border:1.5px solid rgba(20,33,61,0.18);background:#fff;color:#14213D;font-weight:750;font-size:0.88rem;cursor:pointer;transition:all .15s ease;">
+            <span>📝</span> Short / Long Text
+          </button>
+        </div>
+      </div>
+
+      <!-- ==============================================================
+           5. BOTTOM SUBMIT CARD
+      =============================================================== -->
+      <div class="form-submit-card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:12px 4px;">
+        <div>
+          <button type="submit" class="btn btn-form-submit" id="submit-create-form-btn" style="min-height:50px;padding:0 36px;font-size:1.05rem;font-weight:850;background:#FFB020;color:#14213D;border-radius:999px;border:none;cursor:pointer;box-shadow:0 6px 20px rgba(255,176,32,0.4);">
+            ✨ Create & Launch Live Form →
+          </button>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <a class="form-clear-btn" href="{% url 'dashboard' %}" style="color:#64748B;font-weight:700;font-size:0.9rem;text-decoration:none;">Cancel</a>
+        </div>
+      </div>
+    </form>
+
+  </div>
+</div>
+
+<style>
+  .gf-title-input:focus { border-bottom-color: #FFB020 !important; }
+  .gf-desc-input:focus { border-bottom-color: #14213D !important; }
+  .gf-question-card {
+    background: #FFFFFF;
+    border-radius: 16px;
+    border: 1.5px solid rgba(20, 33, 61, 0.12);
+    box-shadow: 0 4px 18px rgba(20, 33, 61, 0.05);
+    padding: 22px 24px;
+    transition: all .18s ease;
+  }
+  .gf-question-card:focus-within {
+    border-color: #FFB020;
+    box-shadow: 0 8px 24px rgba(255, 176, 32, 0.14);
+    border-left: 6px solid #FFB020;
+  }
+  .gf-btn-add:hover {
+    border-color: #FFB020 !important;
+    background: rgba(255, 176, 32, 0.1) !important;
+    transform: translateY(-1px);
+  }
+  .gf-option-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .gf-opt-input {
+    flex: 1;
+    border: none;
+    border-bottom: 1px solid rgba(20, 33, 61, 0.18);
+    padding: 6px 4px;
+    font-size: 0.94rem;
+    color: #14213D;
+    background: transparent;
+    outline: none;
+  }
+  .gf-opt-input:focus {
+    border-bottom-color: #FFB020;
+  }
+  .gf-opt-del {
+    background: transparent;
+    border: none;
+    color: #94A3B8;
+    cursor: pointer;
+    font-size: 1.1rem;
+    padding: 4px;
+  }
+  .gf-opt-del:hover {
+    color: #DC2626;
+  }
+  .gf-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(20, 33, 61, 0.08);
+  }
+  .gf-card-btn-action {
+    background: transparent;
+    border: none;
+    color: #64748B;
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+  .gf-card-btn-action:hover {
+    color: #DC2626;
+  }
+</style>
+
+<script>
+(function() {
+  // Initial default questions list in Google Form format
+  const initialQuestions = [
+    {
+      id: 1,
+      type: "scale",
+      question: "How satisfied are you with our latest sprint / project cycle?",
+      required: true,
+      min_label: "1 - Very dissatisfied",
+      max_label: "5 - Extremely satisfied",
+      options: []
+    },
+    {
+      id: 2,
+      type: "poll",
+      question: "Which area should our team prioritize next?",
+      options: [
+        "Feature delivery & improvements",
+        "Technical debt & bug fixes",
+        "Process & team communication",
+        "Documentation & onboarding"
+      ]
+    },
+    {
+      id: 3,
+      type: "text",
+      question: "What is one idea or suggestion you have for our team?",
+      options: []
+    }
+  ];
+
+  const OPTION_TYPES = ["poll", "quiz", "dropdown", "checkboxes"];
+  const FIELD_HINTS = {
+    text: "Short answer text (respondent types a line)",
+    paragraph: "Long answer text (respondent types a paragraph)",
+    email: "Email address (checked for a valid format)",
+    phone: "Phone number (checked for a valid format)",
+    date: "Date picker",
+  };
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  let questions = [...initialQuestions];
+  let nextId = 4;
+
+  const container = document.getElementById("questions-list-container");
+  const hiddenJsonInput = document.getElementById("questions-json-input");
+  const mainTitleInput = document.getElementById("gf-main-title");
+  const mainDescInput = document.getElementById("gf-main-desc");
+  const aiTopicInput = document.getElementById("ai-topic-input");
+  const formEl = document.getElementById("google-form-builder");
+  const btnTriggerAi = document.getElementById("btn-trigger-ai");
+
+  function syncJson() {
+    if (hiddenJsonInput) {
+      hiddenJsonInput.value = JSON.stringify(questions);
+    }
+  }
+
+  function renderQuestions() {
+    if (!container) return;
+    container.innerHTML = "";
+
+    questions.forEach((q, index) => {
+      const card = document.createElement("div");
+      card.className = "gf-question-card";
+      card.id = `gf-card-${q.id}`;
+
+      // Card Header: Question title input + Type Selector
+      let typeOptionsHtml = `
+        <option value="poll" ${q.type === 'poll' ? 'selected' : ''}>🔘 Multiple choice</option>
+        <option value="scale" ${q.type === 'scale' ? 'selected' : ''}>📶 Linear scale (1-5)</option>
+        <option value="text" ${q.type === 'text' ? 'selected' : ''}>📝 Short answer</option>
+        <option value="paragraph" ${q.type === 'paragraph' ? 'selected' : ''}>📄 Long answer (paragraph)</option>
+        <option value="email" ${q.type === 'email' ? 'selected' : ''}>✉️ Email address</option>
+        <option value="phone" ${q.type === 'phone' ? 'selected' : ''}>📞 Phone number</option>
+        <option value="date" ${q.type === 'date' ? 'selected' : ''}>📅 Date</option>
+        <option value="dropdown" ${q.type === 'dropdown' ? 'selected' : ''}>▾ Dropdown</option>
+        <option value="checkboxes" ${q.type === 'checkboxes' ? 'selected' : ''}>☑️ Checkboxes (pick several)</option>
+      `;
+
+      let bodyHtml = "";
+
+      if (OPTION_TYPES.includes(q.type)) {
+        // Options list
+        let optionsListHtml = "";
+        q.options.forEach((opt, optIdx) => {
+          let indicator = '<input type="radio" disabled checked style="width:20px;height:20px;accent-color:#FFB020;margin:0 4px 0 0;flex-shrink:0;" title="Radio button">';
+          if (q.type === 'checkboxes') {
+            indicator = '<input type="checkbox" disabled checked style="width:20px;height:20px;accent-color:#FFB020;margin:0 4px 0 0;flex-shrink:0;" title="Checkbox">';
+          } else if (q.type === 'dropdown') {
+            indicator = `<span style="font-size:0.9rem;font-weight:700;color:#64748B;min-width:20px;text-align:center;">${optIdx + 1}.</span>`;
+          }
+
+          optionsListHtml += `
+            <div class="gf-option-row" style="display:flex;align-items:center;gap:10px;">
+              ${indicator}
+              <input type="text" class="gf-opt-input" data-qid="${q.id}" data-optidx="${optIdx}" value="${esc(opt)}" maxlength="200" placeholder="Option ${optIdx + 1}">
+              ${q.options.length > 1 ? `<button type="button" class="gf-opt-del" data-qid="${q.id}" data-optidx="${optIdx}" title="Remove option">✕</button>` : ''}
+            </div>
+          `;
+        });
+
+        let addIndicator = (q.type === 'checkboxes')
+          ? '<input type="checkbox" disabled style="width:20px;height:20px;opacity:0.35;margin:0 4px 0 0;flex-shrink:0;">'
+          : (q.type === 'dropdown' ? '<span style="font-size:0.9rem;color:#94A3B8;min-width:20px;text-align:center;">' + (q.options.length + 1) + '.</span>' : '<input type="radio" disabled style="width:20px;height:20px;opacity:0.35;margin:0 4px 0 0;flex-shrink:0;">');
+
+        bodyHtml = `
+          <div class="gf-options-wrap" style="margin-top:14px;">
+            ${optionsListHtml}
+            <div style="margin-top:8px;display:flex;align-items:center;gap:10px;">
+              ${addIndicator}
+              <button type="button" class="gf-card-btn-action btn-add-opt" data-qid="${q.id}" style="color:#2563EB;font-weight:750;cursor:pointer;padding:4px 0;">
+                + Add option
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (q.type === "scale") {
+        bodyHtml = `
+          <div style="margin-top:16px;">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;max-width:360px;">
+              <span class="scale-bubble" style="width:38px;height:38px;display:inline-grid;place-items:center;border-radius:50%;border:2px solid rgba(20,33,61,0.2);font-weight:800;">1</span>
+              <span class="scale-bubble" style="width:38px;height:38px;display:inline-grid;place-items:center;border-radius:50%;border:2px solid rgba(20,33,61,0.2);font-weight:800;">2</span>
+              <span class="scale-bubble" style="width:38px;height:38px;display:inline-grid;place-items:center;border-radius:50%;border:2px solid rgba(20,33,61,0.2);font-weight:800;">3</span>
+              <span class="scale-bubble" style="width:38px;height:38px;display:inline-grid;place-items:center;border-radius:50%;border:2px solid rgba(20,33,61,0.2);font-weight:800;">4</span>
+              <span class="scale-bubble" style="width:38px;height:38px;display:inline-grid;place-items:center;border-radius:50%;border:2px solid #FFB020;background:#FFB020;color:#14213D;font-weight:800;">5</span>
+            </div>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;">
+              <div style="flex:1;">
+                <label style="font-size:0.75rem;color:#64748B;font-weight:700;display:block;margin-bottom:4px;">1 Label (min):</label>
+                <input type="text" class="gf-scale-min" data-qid="${q.id}" value="${esc(q.min_label || '1 - Poor')}" style="width:100%;border:1px solid rgba(20,33,61,0.18);border-radius:6px;padding:6px 10px;font-size:0.86rem;">
+              </div>
+              <div style="flex:1;">
+                <label style="font-size:0.75rem;color:#64748B;font-weight:700;display:block;margin-bottom:4px;">5 Label (max):</label>
+                <input type="text" class="gf-scale-max" data-qid="${q.id}" value="${esc(q.max_label || '5 - Excellent')}" style="width:100%;border:1px solid rgba(20,33,61,0.18);border-radius:6px;padding:6px 10px;font-size:0.86rem;">
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        bodyHtml = `
+          <div style="margin-top:16px;padding:8px 0;border-bottom:1.5px dashed rgba(20,33,61,0.25);color:#94A3B8;font-size:0.92rem;">
+            ${esc(FIELD_HINTS[q.type] || FIELD_HINTS.text)}
+          </div>
+        `;
+      }
+
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+          <div style="flex:1 1 300px;display:flex;align-items:center;gap:8px;">
+            <span style="font-weight:850;color:#FFB020;font-size:1.1rem;">${index + 1}.</span>
+            <input type="text" class="gf-q-title-input" data-qid="${q.id}" value="${esc(q.question)}" maxlength="300" placeholder="Question title" 
+                   style="width:100%;font-size:1.05rem;font-weight:750;color:#14213D;border:none;border-bottom:1.5px solid rgba(20,33,61,0.18);background:transparent;outline:none;padding:6px 0;">
+          </div>
+          <select class="gf-q-type-select" data-qid="${q.id}" style="padding:8px 12px;border-radius:8px;border:1.5px solid rgba(20,33,61,0.16);font-size:0.88rem;font-weight:750;color:#14213D;background:#fff;cursor:pointer;">
+            ${typeOptionsHtml}
+          </select>
+        </div>
+
+        ${bodyHtml}
+
+        <div class="gf-card-footer" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:750;color:#14213D;cursor:pointer;">
+            <input type="checkbox" class="gf-required-toggle" data-qid="${q.id}" ${q.required ? 'checked' : ''}> Required
+          </label>
+          <button type="button" class="gf-card-btn-action btn-del-q" data-qid="${q.id}" style="color:#DC2626;">
+            🗑 Remove question
+          </button>
+        </div>
+      `;
+
+      container.appendChild(card);
+    });
+
+    syncJson();
+    attachListeners();
+  }
+
+  function attachListeners() {
+    // Question title changes
+    document.querySelectorAll(".gf-q-title-input").forEach(input => {
+      input.addEventListener("input", (e) => {
+        const qid = parseInt(e.target.dataset.qid);
+        const q = questions.find(x => x.id === qid);
+        if (q) {
+          q.question = e.target.value;
+          syncJson();
+        }
+      });
+    });
+
+    // Type select changes
+    document.querySelectorAll(".gf-q-type-select").forEach(select => {
+      select.addEventListener("change", (e) => {
+        const qid = parseInt(e.target.dataset.qid);
+        const q = questions.find(x => x.id === qid);
+        if (q) {
+          q.type = e.target.value;
+          if (OPTION_TYPES.includes(q.type) && (!q.options || q.options.length === 0)) {
+            q.options = ["Option 1", "Option 2"];
+          }
+          renderQuestions();
+        }
+      });
+    });
+
+    // Required toggle
+    document.querySelectorAll(".gf-required-toggle").forEach(box => {
+      box.addEventListener("change", (e) => {
+        const q = questions.find(x => x.id === parseInt(e.target.dataset.qid));
+        if (q) { q.required = e.target.checked; syncJson(); }
+      });
+    });
+
+    // Options input changes
+    document.querySelectorAll(".gf-opt-input").forEach(input => {
+      input.addEventListener("input", (e) => {
+        const qid = parseInt(e.target.dataset.qid);
+        const optIdx = parseInt(e.target.dataset.optidx);
+        const q = questions.find(x => x.id === qid);
+        if (q && q.options && q.options[optIdx] !== undefined) {
+          q.options[optIdx] = e.target.value;
+          syncJson();
+        }
+      });
+    });
+
+    // Delete option
+    document.querySelectorAll(".gf-opt-del").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        const qid = parseInt(e.target.dataset.qid);
+        const optIdx = parseInt(e.target.dataset.optidx);
+        const q = questions.find(x => x.id === qid);
+        if (q && q.options) {
+          q.options.splice(optIdx, 1);
+          renderQuestions();
+        }
+      });
+    });
+
+    // Add option button
+    document.querySelectorAll(".btn-add-opt").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        const qid = parseInt(e.target.dataset.qid);
+        const q = questions.find(x => x.id === qid);
+        if (q) {
+          if (!q.options) q.options = [];
+          q.options.push(`Option ${q.options.length + 1}`);
+          renderQuestions();
+        }
+      });
+    });
+
+    // Scale min / max changes
+    document.querySelectorAll(".gf-scale-min").forEach(input => {
+      input.addEventListener("input", (e) => {
+        const qid = parseInt(e.target.dataset.qid);
+        const q = questions.find(x => x.id === qid);
+        if (q) {
+          q.min_label = e.target.value;
+          syncJson();
+        }
+      });
+    });
+
+    document.querySelectorAll(".gf-scale-max").forEach(input => {
+      input.addEventListener("input", (e) => {
+        const qid = parseInt(e.target.dataset.qid);
+        const q = questions.find(x => x.id === qid);
+        if (q) {
+          q.max_label = e.target.value;
+          syncJson();
+        }
+      });
+    });
+
+    // Delete question
+    document.querySelectorAll(".btn-del-q").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        const qid = parseInt(e.target.dataset.qid);
+        questions = questions.filter(x => x.id !== qid);
+        renderQuestions();
+      });
+    });
+  }
+
+  // Add Question buttons
+  document.getElementById("add-mc-btn")?.addEventListener("click", () => {
+    questions.push({
+      id: nextId++,
+      type: "poll",
+      question: "Untitled Multiple Choice Question",
+      options: ["Option 1", "Option 2"]
+    });
+    renderQuestions();
+    // Scroll smoothly to the new card
+    setTimeout(() => {
+      const last = container.lastElementChild;
+      if (last) last.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 50);
+  });
+
+  document.getElementById("add-scale-btn")?.addEventListener("click", () => {
+    questions.push({
+      id: nextId++,
+      type: "scale",
+      question: "Rate your experience on a scale of 1 to 5",
+      min_label: "1 - Poor",
+      max_label: "5 - Excellent",
+      options: []
+    });
+    renderQuestions();
+    setTimeout(() => {
+      const last = container.lastElementChild;
+      if (last) last.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 50);
+  });
+
+  document.getElementById("add-text-btn")?.addEventListener("click", () => {
+    questions.push({
+      id: nextId++,
+      type: "text",
+      question: "Please provide any additional comments or feedback",
+      options: []
+    });
+    renderQuestions();
+    setTimeout(() => {
+      const last = container.lastElementChild;
+      if (last) last.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 50);
+  });
+
+  // Preset chips
+  document.querySelectorAll(".form-preset-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (mainTitleInput) mainTitleInput.value = btn.dataset.title;
+      if (mainDescInput) mainDescInput.value = btn.dataset.desc;
+      if (aiTopicInput) {
+        aiTopicInput.value = btn.dataset.topic;
+        aiTopicInput.focus();
+      }
+    });
+  });
+
+  // AI Generation Trigger
+  if (btnTriggerAi) {
+    btnTriggerAi.addEventListener("click", () => {
+      if (!aiTopicInput || !aiTopicInput.value.trim()) {
+        aiTopicInput && aiTopicInput.focus();
+        alert("Please enter a topic or click one of the quick template chips first!");
+        return;
+      }
+      formEl.submit();
+    });
+  }
+
+  // Initial render
+  renderQuestions();
+})();
+</script>
+{% endblock %}

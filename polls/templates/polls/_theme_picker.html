@@ -1,0 +1,21 @@
+{% comment %}
+  Slide-theme picker with live mini previews.
+  Usage: {% include "polls/_theme_picker.html" with selected=form.theme.value field_name="theme" %}
+  The picker only chooses how SLIDES look; the app interface never changes.
+{% endcomment %}
+<fieldset class="theme-picker" id="theme-picker">
+  <legend>Slide theme</legend>
+  {% for t in slide_themes %}
+  <label class="theme-choice">
+    <input type="radio" name="{{ field_name|default:'theme' }}" value="{{ t.key }}"{% if t.key == selected %} checked{% endif %} data-theme-label="{{ t.label }}">
+    <span class="theme-choice-card">
+      {% include "polls/_slide_preview.html" with theme=t.key kind="mc" %}
+      <span class="theme-choice-meta">
+        <span><span class="theme-choice-name">{{ t.label }}</span><span class="theme-choice-tag">{{ t.tagline }}</span></span>
+        <span class="theme-swatches-row" aria-hidden="true">{% for c in t.colors %}<i style="background:{{ c }}"></i>{% endfor %}</span>
+      </span>
+    </span>
+  </label>
+  {% endfor %}
+</fieldset>
+<a class="btn secondary small theme-preview-btn" href="{% url 'theme_gallery' %}" target="_blank" rel="noopener">Preview all slide designs ↗</a>

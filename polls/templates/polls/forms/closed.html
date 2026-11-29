@@ -1,0 +1,12 @@
+{% extends "polls/base.html" %}
+{% block title %}Form Closed · AgenticX Forms{% endblock %}
+{% block content %}
+<div class="form-system-card" style="max-width:640px;margin:60px auto;background:#fff;border-radius:16px;padding:40px;box-shadow:0 8px 30px rgba(20,33,61,0.08);text-align:center;">
+  <div style="font-size:3rem;margin-bottom:16px;">🔒</div>
+  <h2 style="font-size:1.75rem;color:#14213D;margin-bottom:12px;">This form is no longer accepting responses</h2>
+  <p style="color:#64748B;font-size:1rem;line-height:1.6;margin-bottom:24px;">The form "<strong>{{ form.title }}</strong>" has been closed by its creator or has reached its scheduled response deadline.</p>
+  <div style="display:flex;gap:12px;justify-content:center;">
+    <a href="{% url 'home' %}" class="btn secondary">AgenticX Home</a>
+  </div>
+</div>
+{% endblock %}

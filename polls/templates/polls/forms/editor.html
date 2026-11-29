@@ -1,0 +1,1262 @@
+{% extends "polls/base.html" %}
+{% load static %}
+{% block title %}{{ form.title }} · Google Forms Editor · AgenticX Voice{% endblock %}
+
+{% block content %}
+<h1 class="sr-only">Form editor: {{ form.title }}</h1>
+<div id="form-editor-app" class="google-form-editor-shell" style="max-width:880px;margin:0 auto;padding-bottom:120px;"
+     data-pk="{{ form.pk }}"
+     data-csrf="{{ csrf_token }}"
+     data-theme="{{ form.theme }}">
+
+  <!-- TOP STICKY TOOLBAR (Google Forms Style) -->
+  <div class="form-editor-topbar" style="position:sticky;top:0;z-index:100;background:#FFFFFF;border-bottom:1px solid #E2E8F0;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;box-shadow:0 2px 10px rgba(0,0,0,0.03);margin:-16px -16px 24px;">
+    <!-- Left: Title & Save Indicator -->
+    <div class="form-editor-topbar-left" style="display:flex;align-items:center;gap:12px;flex:1;min-width:240px;">
+      <a href="{% url 'forms_dashboard' %}" style="color:#64748B;text-decoration:none;font-size:1.2rem;display:flex;align-items:center;" title="Back to Forms Dashboard">
+        ←
+      </a>
+      <input type="text" id="topbar-title-input" value="{{ form.title }}" placeholder="Untitled form"
+             style="font-size:1.15rem;font-weight:700;color:#14213D;border:none;border-bottom:1.5px solid transparent;background:transparent;padding:4px 6px;outline:none;width:100%;max-width:340px;"
+             onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='transparent';">
+      <span id="save-status-badge" style="font-size:0.75rem;color:#64748B;white-space:nowrap;display:flex;align-items:center;gap:4px;">
+        <span style="color:#0D9488;">✓</span> Saved to cloud
+      </span>
+    </div>
+
+    <!-- Center Tabs: Questions / Responses / Settings -->
+    <div class="form-editor-topbar-tabs" style="display:flex;gap:4px;background:#F1F5F9;padding:3px;border-radius:10px;">
+      <button type="button" class="tab-btn active" id="tab-questions-btn" onclick="switchEditorTab('questions')"
+              style="padding:6px 16px;border-radius:8px;font-size:0.82rem;font-weight:700;border:none;cursor:pointer;background:#FFFFFF;color:#14213D;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
+        Questions
+      </button>
+      <a href="{% url 'form_responses_view' form.pk %}"
+         style="padding:6px 16px;border-radius:8px;font-size:0.82rem;font-weight:700;text-decoration:none;color:#64748B;display:flex;align-items:center;gap:6px;">
+        Responses <span style="background:#E2E8F0;color:#14213D;padding:1px 6px;border-radius:10px;font-size:0.72rem;">{{ form.responses.count }}</span>
+      </a>
+      <button type="button" class="tab-btn" id="tab-settings-btn" onclick="openSettingsModal()"
+              style="padding:6px 16px;border-radius:8px;font-size:0.82rem;font-weight:700;border:none;cursor:pointer;background:transparent;color:#64748B;">
+        Settings
+      </button>
+    </div>
+
+    <!-- Right Actions: Undo/Redo, Theme, Preview, Share & Publish -->
+    <div class="form-editor-topbar-actions" style="display:flex;align-items:center;gap:6px;">
+      <button type="button" class="btn secondary small" id="topbar-undo-btn" onclick="performUndo()" title="Undo (Ctrl+Z)" style="padding:6px 9px;opacity:0.4;" disabled>
+        ↩ Undo
+      </button>
+      <button type="button" class="btn secondary small" id="topbar-redo-btn" onclick="performRedo()" title="Redo (Ctrl+Y)" style="padding:6px 9px;opacity:0.4;" disabled>
+        ↪ Redo
+      </button>
+      <button type="button" class="btn secondary small" onclick="openThemeModal()" title="Customize Theme" style="padding:6px 10px;">
+        🎨 Theme
+      </button>
+      <button type="button" class="btn secondary small" onclick="openPreviewModal()" title="Preview Form" style="padding:6px 10px;">
+        👁️ Preview
+      </button>
+      <button type="button" class="btn small" id="publish-toggle-btn" onclick="openShareModal()"
+              style="{% if form.status == 'published' %}background:#0D9488;color:#FFFFFF;border-color:#0D9488;{% else %}background:#FFB020;color:#14213D;border-color:#FFB020;{% endif %}padding:6px 14px;font-weight:750;font-size:0.85rem;"
+              title="Publish and share form">
+        {% if form.status == 'published' %}● Live · Share ↗{% else %}🚀 Publish & Share{% endif %}
+      </button>
+    </div>
+  </div>
+
+  <!-- FLOATING SIDEBAR ACTIONS (Google Forms Style Floating Tool Strip) -->
+  <div id="floating-action-bar" style="position:fixed;right:max(16px, calc((100vw - 880px)/2 - 58px));bottom:40px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:32px;box-shadow:0 8px 24px rgba(20,33,61,0.15);display:flex;flex-direction:column;padding:6px;gap:6px;z-index:90;">
+    <button type="button" onclick="addNewQuestion()" title="Add question" style="width:40px;height:40px;border-radius:50%;border:none;background:#F8FAFC;color:#14213D;font-size:1.2rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s ease;" onmouseover="this.style.background='#FFB020';" onmouseout="this.style.background='#F8FAFC';">
+      ＋
+    </button>
+    <button type="button" onclick="openImportModal()" title="Import questions" style="width:40px;height:40px;border-radius:50%;border:none;background:#F8FAFC;color:#14213D;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s ease;" onmouseover="this.style.background='#FFB020';" onmouseout="this.style.background='#F8FAFC';">
+      📄
+    </button>
+    <button type="button" onclick="addNewSection()" title="Add section" style="width:40px;height:40px;border-radius:50%;border:none;background:#F8FAFC;color:#14213D;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s ease;" onmouseover="this.style.background='#FFB020';" onmouseout="this.style.background='#F8FAFC';">
+      ⚏
+    </button>
+  </div>
+
+  <!-- FORM CONTAINER -->
+  <div id="form-structure-container">
+    <!-- FORM HEADER CARD -->
+    <div class="google-form-card" id="form-header-card" style="background:#FFFFFF;border-top:10px solid #FFB020;border-radius:12px;padding:24px 28px;box-shadow:0 2px 8px rgba(0,0,0,0.06);margin-bottom:20px;position:relative;">
+      <input type="text" id="form-title-input" value="{{ form.title }}" placeholder="Form Title"
+             style="font-size:2rem;font-weight:800;color:#14213D;width:100%;border:none;border-bottom:1.5px solid #E2E8F0;outline:none;padding:6px 0 10px;margin-bottom:12px;box-sizing:border-box;"
+             onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='#E2E8F0';triggerAutoSave();">
+      <textarea id="form-description-input" placeholder="Form description" rows="2"
+                style="font-size:0.95rem;color:#475569;width:100%;border:none;border-bottom:1px solid #E2E8F0;outline:none;padding:4px 0 8px;resize:vertical;font-family:inherit;box-sizing:border-box;"
+                onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='#E2E8F0';triggerAutoSave();">{{ form.description }}</textarea>
+
+      <!-- Quiz Indicator Banner -->
+      <div id="quiz-banner" style="{% if not form.is_quiz %}display:none;{% endif %}margin-top:14px;background:#FFFBEB;border:1px solid #FDE68A;padding:8px 12px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:0.82rem;color:#92400E;font-weight:700;">🏆 Quiz Mode Active (Total Points: <span id="total-points-display">{{ form.total_quiz_points|default:0 }}</span> pts)</span>
+        <button type="button" onclick="openSettingsModal('quiz')" style="background:none;border:none;font-size:0.8rem;color:#B45309;font-weight:700;cursor:pointer;text-decoration:underline;">Configure Grading</button>
+      </div>
+    </div>
+
+    <!-- SECTIONS & QUESTIONS LIST -->
+    <div id="sections-container">
+      <!-- Rendered dynamically by JavaScript or initial Django payload -->
+    </div>
+
+    <!-- Bottom Add Question Button -->
+    <div style="text-align:center;margin-top:24px;">
+      <button type="button" class="btn secondary" onclick="addNewQuestion()" style="padding:10px 24px;border-radius:24px;">
+        <span aria-hidden="true">＋</span> Add Question
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================================== -->
+<!-- MODAL: SETTINGS -->
+<!-- ============================================================================== -->
+<div id="settings-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.5);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#FFFFFF;border-radius:16px;padding:28px;width:90%;max-width:600px;max-height:85vh;overflow-y:auto;box-shadow:0 12px 36px rgba(20,33,61,0.2);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;border-bottom:1px solid #E2E8F0;padding-bottom:12px;">
+      <h3 style="font-size:1.3rem;color:#14213D;margin:0;">Form Settings</h3>
+      <button type="button" onclick="closeSettingsModal()" style="background:none;border:none;font-size:1.2rem;color:#94A3B8;cursor:pointer;">✕</button>
+    </div>
+
+    <form id="settings-form" onsubmit="saveSettings(event)">
+      <!-- Section 1: Quiz Mode -->
+      <div style="margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid #F1F5F9;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div>
+            <strong style="font-size:1rem;color:#14213D;display:block;">Make this a quiz</strong>
+            <span style="font-size:0.82rem;color:#64748B;">Assign point values, set correct answers, and automatically grade responses.</span>
+          </div>
+          <input type="checkbox" id="setting-is-quiz" name="is_quiz" {% if form.is_quiz %}checked{% endif %} style="width:20px;height:20px;accent-color:#FFB020;cursor:pointer;">
+        </div>
+
+        <div id="quiz-subsettings" style="{% if not form.is_quiz %}display:none;{% endif %}margin-top:12px;padding-left:14px;border-left:2px solid #FFB020;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:8px;">
+            <input type="checkbox" name="show_quiz_score" {% if form.show_quiz_score %}checked{% endif %} style="accent-color:#FFB020;">
+            Show score to respondent immediately after submission
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:8px;">
+            <input type="checkbox" name="show_correct_answers" {% if form.show_correct_answers %}checked{% endif %} style="accent-color:#FFB020;">
+            Reveal correct answers to respondents
+          </label>
+        </div>
+      </div>
+
+      <!-- Section 2: Responses Settings -->
+      <div style="margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid #F1F5F9;">
+        <strong style="font-size:1rem;color:#14213D;display:block;margin-bottom:12px;">Responses Settings</strong>
+        
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:10px;">
+          <input type="checkbox" name="collect_emails" {% if form.collect_emails %}checked{% endif %} style="accent-color:#FFB020;">
+          Collect email addresses
+        </label>
+
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:10px;">
+          <input type="checkbox" name="limit_one_response" {% if form.limit_one_response %}checked{% endif %} style="accent-color:#FFB020;">
+          Limit to 1 response (per IP / authenticated respondent)
+        </label>
+
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:10px;">
+          <input type="checkbox" name="allow_multiple_submissions" {% if form.allow_multiple_submissions %}checked{% endif %} style="accent-color:#FFB020;">
+          Show link to submit another response
+        </label>
+
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:12px;">
+          <input type="checkbox" name="is_accepting_responses" {% if form.is_accepting_responses %}checked{% endif %} style="accent-color:#FFB020;">
+          Accepting responses
+        </label>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px;">
+          <div>
+            <label style="font-size:0.8rem;color:#64748B;display:block;margin-bottom:4px;font-weight:600;">Max Responses (Optional)</label>
+            <input type="number" name="max_responses" value="{{ form.max_responses|default:'' }}" placeholder="Unlimited" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem;color:#64748B;display:block;margin-bottom:4px;font-weight:600;">Closing Deadline (Optional)</label>
+            <input type="datetime-local" name="closing_date" value="{{ form.closing_date|date:'Y-m-d\\TH:i' }}" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;box-sizing:border-box;">
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 3: Presentation Settings -->
+      <div style="margin-bottom:20px;">
+        <strong style="font-size:1rem;color:#14213D;display:block;margin-bottom:12px;">Presentation Settings</strong>
+
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:10px;">
+          <input type="checkbox" name="show_progress_bar" {% if form.show_progress_bar %}checked{% endif %} style="accent-color:#FFB020;">
+          Show progress bar
+        </label>
+
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:14px;">
+          <input type="checkbox" name="shuffle_questions" {% if form.shuffle_questions %}checked{% endif %} style="accent-color:#FFB020;">
+          Shuffle question order
+        </label>
+
+        <label style="font-size:0.8rem;color:#64748B;display:block;margin-bottom:4px;font-weight:600;">Confirmation Message</label>
+        <textarea name="confirmation_message" rows="2" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;font-family:inherit;box-sizing:border-box;">{{ form.confirmation_message }}</textarea>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #E2E8F0;padding-top:16px;">
+        <button type="button" class="btn secondary small" onclick="closeSettingsModal()">Cancel</button>
+        <button type="submit" class="btn small">Save Settings</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============================================================================== -->
+<!-- MODAL: THEME CUSTOMIZATION -->
+<!-- ============================================================================== -->
+<div id="theme-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.5);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#FFFFFF;border-radius:16px;padding:28px;width:90%;max-width:500px;box-shadow:0 12px 36px rgba(20,33,61,0.2);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
+      <h3 style="font-size:1.25rem;color:#14213D;margin:0;">Form Theme Options</h3>
+      <button type="button" onclick="closeThemeModal()" style="background:none;border:none;font-size:1.2rem;color:#94A3B8;cursor:pointer;">✕</button>
+    </div>
+
+    <div style="margin-bottom:20px;">
+      <label style="font-size:0.82rem;color:#64748B;font-weight:700;display:block;margin-bottom:10px;">COLOR THEME</label>
+      <div style="display:grid;grid-template-columns:repeat(5, 1fr);gap:10px;">
+        <button type="button" class="theme-preset-btn" data-theme="classic_linen" onclick="applyTheme('classic_linen')" style="display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #E2E8F0;background:#F8FAFC;padding:10px 4px;border-radius:10px;cursor:pointer;">
+          <span style="width:24px;height:24px;border-radius:50%;background:#FFB020;display:inline-block;box-shadow:inset 0 0 0 2px #fff;"></span>
+          <span style="font-size:0.7rem;color:#14213D;font-weight:600;">Linen</span>
+        </button>
+        <button type="button" class="theme-preset-btn" data-theme="navy_professional" onclick="applyTheme('navy_professional')" style="display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #E2E8F0;background:#F8FAFC;padding:10px 4px;border-radius:10px;cursor:pointer;">
+          <span style="width:24px;height:24px;border-radius:50%;background:#14213D;display:inline-block;box-shadow:inset 0 0 0 2px #fff;"></span>
+          <span style="font-size:0.7rem;color:#14213D;font-weight:600;">Navy</span>
+        </button>
+        <button type="button" class="theme-preset-btn" data-theme="amber_minimal" onclick="applyTheme('amber_minimal')" style="display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #E2E8F0;background:#F8FAFC;padding:10px 4px;border-radius:10px;cursor:pointer;">
+          <span style="width:24px;height:24px;border-radius:50%;background:#F59E0B;display:inline-block;box-shadow:inset 0 0 0 2px #fff;"></span>
+          <span style="font-size:0.7rem;color:#14213D;font-weight:600;">Amber</span>
+        </button>
+        <button type="button" class="theme-preset-btn" data-theme="teal_modern" onclick="applyTheme('teal_modern')" style="display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #E2E8F0;background:#F8FAFC;padding:10px 4px;border-radius:10px;cursor:pointer;">
+          <span style="width:24px;height:24px;border-radius:50%;background:#0D9488;display:inline-block;box-shadow:inset 0 0 0 2px #fff;"></span>
+          <span style="font-size:0.7rem;color:#14213D;font-weight:600;">Teal</span>
+        </button>
+        <button type="button" class="theme-preset-btn" data-theme="purple_creative" onclick="applyTheme('purple_creative')" style="display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #E2E8F0;background:#F8FAFC;padding:10px 4px;border-radius:10px;cursor:pointer;">
+          <span style="width:24px;height:24px;border-radius:50%;background:#8B5CF6;display:inline-block;box-shadow:inset 0 0 0 2px #fff;"></span>
+          <span style="font-size:0.7rem;color:#14213D;font-weight:600;">Purple</span>
+        </button>
+      </div>
+    </div>
+
+    <div style="margin-bottom:24px;">
+      <label style="font-size:0.82rem;color:#64748B;font-weight:700;display:block;margin-bottom:8px;">FONT STYLE</label>
+      <select id="theme-font-select" onchange="applyFont(this.value)" style="width:100%;padding:10px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.9rem;">
+        <option value="sans" {% if form.font_family == 'sans' %}selected{% endif %}>Basic / Modern (Sans-Serif)</option>
+        <option value="serif" {% if form.font_family == 'serif' %}selected{% endif %}>Editorial (Georgia / Serif)</option>
+        <option value="mono" {% if form.font_family == 'mono' %}selected{% endif %}>Technical (Monospace)</option>
+      </select>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;">
+      <button type="button" class="btn small" onclick="closeThemeModal()">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================================== -->
+<!-- MODAL: PREVIEW (Desktop / Tablet / Mobile) -->
+<!-- ============================================================================== -->
+<div id="preview-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.7);z-index:9999;flex-direction:column;">
+  <!-- Preview Header Bar -->
+  <div style="background:#14213D;color:#FFFFFF;padding:12px 20px;display:flex;justify-content:space-between;align-items:center;width:100%;box-sizing:border-box;">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span style="font-size:1rem;font-weight:700;">👁️ Form Preview</span>
+      <span style="font-size:0.75rem;background:rgba(255,255,255,0.15);padding:2px 8px;border-radius:12px;">Interactive Mode</span>
+    </div>
+    
+    <!-- Viewport Switcher & New Tab Action -->
+    <div style="display:flex;align-items:center;gap:8px;">
+      <button type="button" onclick="setPreviewViewport('100%')" id="prev-btn-desktop" class="btn secondary small" style="color:#FFFFFF;border-color:rgba(255,255,255,0.3);background:rgba(255,255,255,0.15);">🖥️ Desktop</button>
+      <button type="button" onclick="setPreviewViewport('768px')" id="prev-btn-tablet" class="btn secondary small" style="color:#FFFFFF;border-color:rgba(255,255,255,0.3);background:transparent;">📱 Tablet</button>
+      <button type="button" onclick="setPreviewViewport('375px')" id="prev-btn-mobile" class="btn secondary small" style="color:#FFFFFF;border-color:rgba(255,255,255,0.3);background:transparent;">📲 Mobile</button>
+      <a id="preview-newtab-link" href="{% url 'public_form_view' form.share_code %}?preview=1" target="_blank" rel="noopener" class="btn secondary small" style="color:#FFB020;border-color:#FFB020;background:transparent;text-decoration:none;font-weight:700;" title="Open live preview in full browser tab">
+        ↗ Open in New Tab
+      </a>
+    </div>
+
+    <button type="button" onclick="closePreviewModal()" style="background:none;border:none;font-size:1.4rem;color:#FFFFFF;cursor:pointer;">✕</button>
+  </div>
+
+  <!-- Preview Frame Container -->
+  <div style="flex:1;display:flex;justify-content:center;align-items:center;padding:16px;background:rgba(15,23,42,0.4);overflow:hidden;">
+    <iframe id="preview-iframe" src="" style="width:100%;height:100%;max-width:100%;border:none;border-radius:12px;background:#FFFFFF;box-shadow:0 16px 40px rgba(0,0,0,0.35);transition:max-width 0.25s ease;"></iframe>
+  </div>
+</div>
+
+<!-- ============================================================================== -->
+<!-- MODAL: PUBLISH & SHARE -->
+<!-- ============================================================================== -->
+<div id="share-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.5);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#FFFFFF;border-radius:16px;padding:28px;width:90%;max-width:540px;box-shadow:0 12px 36px rgba(20,33,61,0.2);">
+    <!-- Modal Header -->
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
+      <div>
+        <h3 style="font-size:1.25rem;color:#14213D;margin:0;font-weight:800;">Publish & Share Form</h3>
+        <span style="font-size:0.8rem;color:#64748B;">Control public availability and distribute your form</span>
+      </div>
+      <button type="button" onclick="closeShareModal()" style="background:none;border:none;font-size:1.3rem;color:#94A3B8;cursor:pointer;">✕</button>
+    </div>
+
+    <!-- PUBLICATION STATUS CARD -->
+    <div id="share-status-card" style="padding:14px 16px;border-radius:12px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;transition:all 0.2s ease;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span id="share-status-dot" style="width:12px;height:12px;border-radius:50%;display:inline-block;"></span>
+        <div>
+          <strong id="share-status-title" style="font-size:0.92rem;display:block;"></strong>
+          <span id="share-status-desc" style="font-size:0.78rem;"></span>
+        </div>
+      </div>
+      <button type="button" id="share-modal-publish-btn" onclick="togglePublishFromModal()" style="padding:8px 14px;border-radius:8px;font-size:0.82rem;font-weight:700;border:none;cursor:pointer;">
+      </button>
+    </div>
+
+    <!-- TABS: Link / QR Code / Embed -->
+    <div style="display:flex;gap:4px;border-bottom:1px solid #E2E8F0;margin-bottom:16px;">
+      <button type="button" class="share-tab-btn active" id="tab-btn-link" onclick="switchShareTab('link')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid #FFB020;font-size:0.85rem;font-weight:700;color:#14213D;cursor:pointer;">🔗 Share Link</button>
+      <button type="button" class="share-tab-btn" id="tab-btn-qr" onclick="switchShareTab('qr')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid transparent;font-size:0.85rem;font-weight:700;color:#64748B;cursor:pointer;">📱 QR Code</button>
+      <button type="button" class="share-tab-btn" id="tab-btn-embed" onclick="switchShareTab('embed')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid transparent;font-size:0.85rem;font-weight:700;color:#64748B;cursor:pointer;">&lt;&gt; Embed</button>
+    </div>
+
+    <!-- TAB 1: Link -->
+    <div id="share-content-link" class="share-tab-content">
+      <label style="font-size:0.8rem;color:#64748B;font-weight:700;display:block;margin-bottom:6px;">PUBLIC RESPONDENT LINK</label>
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <input type="text" id="share-link-input" readonly value="{{ request.scheme }}://{{ request.get_host }}{% url 'public_form_view' form.share_code %}" style="flex:1;padding:9px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;background:#F8FAFC;color:#14213D;font-weight:600;">
+        <button type="button" class="btn small" id="copy-share-btn" onclick="copyShareUrl()" style="padding:0 16px;">Copy</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:0.75rem;color:#64748B;">No login required for respondents unless configured in Settings.</span>
+        <a href="{% url 'public_form_view' form.share_code %}" target="_blank" rel="noopener" style="font-size:0.8rem;color:#FFB020;font-weight:700;text-decoration:none;">Open Live Link ↗</a>
+      </div>
+    </div>
+
+    <!-- TAB 2: QR Code -->
+    <div id="share-content-qr" class="share-tab-content" style="display:none;text-align:center;padding:10px 0;">
+      <div style="background:#F8FAFC;padding:16px;border-radius:12px;display:inline-block;border:1px solid #E2E8F0;margin-bottom:12px;">
+        <img src="{% url 'form_qr_code' form.pk %}" alt="Form QR Code" style="width:160px;height:160px;display:block;margin:0 auto;">
+      </div>
+      <p style="font-size:0.82rem;color:#64748B;margin:0 0 12px;">Scan with any smartphone camera to open and fill this form.</p>
+      <a href="{% url 'form_qr_code' form.pk %}" download="form-{{ form.share_code }}-qr.svg" class="btn secondary small">📥 Download QR Code</a>
+    </div>
+
+    <!-- TAB 3: Embed -->
+    <div id="share-content-embed" class="share-tab-content" style="display:none;">
+      <label style="font-size:0.8rem;color:#64748B;font-weight:700;display:block;margin-bottom:6px;">RESPONSIVE IFRAME EMBED CODE</label>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input type="text" id="share-embed-input" readonly value='<iframe src="{{ request.scheme }}://{{ request.get_host }}{% url 'public_form_view' form.share_code %}" width="100%" height="800" frameborder="0" style="border:none;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,0.06);">Loading…</iframe>' style="flex:1;padding:9px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.8rem;background:#F8FAFC;font-family:monospace;color:#14213D;">
+        <button type="button" class="btn secondary small" onclick="copyEmbedCode()">Copy</button>
+      </div>
+      <span style="font-size:0.75rem;color:#64748B;">Paste this HTML code into your website, blog, or intranet portal.</span>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;margin-top:20px;border-top:1px solid #F1F5F9;padding-top:14px;">
+      <button type="button" class="btn secondary small" onclick="closeShareModal()">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================================== -->
+<!-- MODAL: IMPORT QUESTIONS -->
+<!-- ============================================================================== -->
+<div id="import-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.5);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#FFFFFF;border-radius:16px;padding:28px;width:90%;max-width:480px;box-shadow:0 12px 36px rgba(20,33,61,0.2);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <h3 style="font-size:1.25rem;color:#14213D;margin:0;">Import Questions</h3>
+      <button type="button" onclick="closeImportModal()" style="background:none;border:none;font-size:1.2rem;color:#94A3B8;cursor:pointer;">✕</button>
+    </div>
+
+    <p style="font-size:0.85rem;color:#64748B;margin-bottom:16px;">Select an existing form from your account to copy its questions into this form.</p>
+
+    {% if other_forms %}
+      <div style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;margin-bottom:20px;">
+        {% for oform in other_forms %}
+          <label style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid #E2E8F0;border-radius:8px;cursor:pointer;" onmouseover="this.style.background='#F8FAFC';" onmouseout="this.style.background='#FFFFFF';">
+            <input type="radio" name="source_form_id" value="{{ oform.pk }}" style="accent-color:#FFB020;">
+            <div>
+              <strong style="display:block;font-size:0.9rem;color:#14213D;">{{ oform.title }}</strong>
+              <span style="font-size:0.75rem;color:#64748B;">{{ oform.questions.count }} question{{ oform.questions.count|pluralize }}</span>
+            </div>
+          </label>
+        {% endfor %}
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" class="btn secondary small" onclick="closeImportModal()">Cancel</button>
+        <button type="button" class="btn small" onclick="submitImport()">Import</button>
+      </div>
+    {% else %}
+      <p style="font-size:0.9rem;color:#94A3B8;text-align:center;padding:20px 0;">No other forms available to import from.</p>
+      <div style="display:flex;justify-content:flex-end;">
+        <button type="button" class="btn secondary small" onclick="closeImportModal()">Close</button>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ============================================================================== -->
+<!-- JAVASCRIPT DATA & ENGINE -->
+<!-- ============================================================================== -->
+<script>
+// Initial Form Data passed from Django view
+const FORM_DATA = {{ form_structure_json|safe }};
+
+// Make sure at least one section exists in memory
+if (!FORM_DATA.sections || FORM_DATA.sections.length === 0) {
+  FORM_DATA.sections = [{
+    id: 'sec_new_1',
+    title: 'Section 1',
+    description: '',
+    order: 0,
+    questions: []
+  }];
+}
+
+let autoSaveTimer = null;
+
+// Synchronize Topbar Title & Main Title
+const topbarTitleInput = document.getElementById('topbar-title-input');
+const formTitleInput = document.getElementById('form-title-input');
+topbarTitleInput.addEventListener('input', () => {
+  formTitleInput.value = topbarTitleInput.value;
+  FORM_DATA.title = topbarTitleInput.value;
+  triggerAutoSave();
+});
+formTitleInput.addEventListener('input', () => {
+  topbarTitleInput.value = formTitleInput.value;
+  FORM_DATA.title = formTitleInput.value;
+  triggerAutoSave();
+});
+
+document.getElementById('form-description-input').addEventListener('input', (e) => {
+  FORM_DATA.description = e.target.value;
+  triggerAutoSave();
+});
+
+function renderFormStructure() {
+  const container = document.getElementById('sections-container');
+  container.innerHTML = '';
+
+  FORM_DATA.sections.forEach((sec, sIdx) => {
+    const secEl = document.createElement('div');
+    secEl.className = 'google-form-section-block';
+    secEl.style.marginBottom = '28px';
+
+    // Section Header (show if multiple sections)
+    if (FORM_DATA.sections.length > 1) {
+      secEl.innerHTML += `
+        <div style="background:#F1F5F9;border-left:4px solid #14213D;border-radius:8px;padding:14px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <span style="font-size:0.75rem;font-weight:700;color:#64748B;text-transform:uppercase;">Section ${sIdx + 1} of ${FORM_DATA.sections.length}</span>
+            <input type="text" value="${escapeHtml(sec.title)}" onchange="updateSectionTitle(${sIdx}, this.value)" style="display:block;font-size:1.15rem;font-weight:700;color:#14213D;background:transparent;border:none;border-bottom:1px dashed #CBD5E1;outline:none;width:100%;margin-top:4px;">
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn secondary small" onclick="deleteSection(${sIdx})" style="padding:4px 8px;font-size:0.75rem;color:#EF4444;">Delete Section</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Questions in this section
+    const qListEl = document.createElement('div');
+    qListEl.className = 'questions-list';
+
+    sec.questions.forEach((q, qIdx) => {
+      const qCard = document.createElement('div');
+      qCard.className = 'google-question-card';
+      qCard.style.cssText = 'background:#FFFFFF;border-radius:12px;padding:24px;border:1px solid #E2E8F0;box-shadow:0 2px 8px rgba(0,0,0,0.04);margin-bottom:16px;position:relative;transition:box-shadow 0.15s ease;';
+      qCard.onfocusin = () => qCard.style.boxShadow = '0 6px 20px rgba(20,33,61,0.09)';
+      qCard.onfocusout = () => qCard.style.boxShadow = '0 2px 8px rgba(0,0,0,0.04)';
+
+      qCard.innerHTML = buildQuestionCardHtml(sIdx, qIdx, q);
+      qListEl.appendChild(qCard);
+    });
+
+    secEl.appendChild(qListEl);
+    container.appendChild(secEl);
+  });
+}
+
+function buildQuestionCardHtml(sIdx, qIdx, q) {
+  return `
+    <div class="question-card-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
+      <div class="question-title-wrap" style="flex:1;min-width:240px;">
+        <input type="text" value="${escapeHtml(q.title)}" placeholder="Question"
+               oninput="updateQuestionTitle(${sIdx}, ${qIdx}, this.value)"
+               style="font-size:1.1rem;font-weight:700;color:#14213D;width:100%;padding:8px 10px;border:none;border-bottom:1.5px solid #CBD5E1;background:#F8FAFC;border-radius:4px 4px 0 0;outline:none;"
+               onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='#CBD5E1';">
+      </div>
+
+      <!-- Question Type Selector -->
+      <div class="question-type-wrap" style="min-width:200px;">
+        <select onchange="updateQuestionType(${sIdx}, ${qIdx}, this.value)" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;background:#FFFFFF;color:#14213D;font-weight:700;">
+          <option value="multiple_choice" ${q.question_type==='multiple_choice'?'selected':''}>🔘 Multiple Choice (Radio)</option>
+          <option value="checkboxes" ${q.question_type==='checkboxes'?'selected':''}>☑️ Checkboxes (Multiple)</option>
+          <option value="short_answer" ${q.question_type==='short_answer'?'selected':''}>📝 Short Answer</option>
+          <option value="paragraph" ${q.question_type==='paragraph'?'selected':''}>📄 Paragraph</option>
+          <option value="dropdown" ${q.question_type==='dropdown'?'selected':''}>▾ Dropdown</option>
+          <option value="linear_scale" ${q.question_type==='linear_scale'?'selected':''}>📶 Linear Scale</option>
+          <option value="multiple_choice_grid" ${q.question_type==='multiple_choice_grid'?'selected':''}>⊞ Multiple Choice Grid</option>
+          <option value="checkbox_grid" ${q.question_type==='checkbox_grid'?'selected':''}>▦ Checkbox Grid</option>
+          <option value="date" ${q.question_type==='date'?'selected':''}>📅 Date</option>
+          <option value="time" ${q.question_type==='time'?'selected':''}>⏰ Time</option>
+          <option value="file_upload" ${q.question_type==='file_upload'?'selected':''}>📁 File Upload</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Question Type Specific Content -->
+    <div class="question-body-content" style="margin-bottom:20px;">
+      ${buildQuestionBodyHtml(sIdx, qIdx, q)}
+    </div>
+
+    <!-- Question Footer Toolbar -->
+    <div class="question-footer-toolbar" style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid #F1F5F9;padding-top:14px;flex-wrap:wrap;gap:10px;">
+      <!-- Quiz Points / Key -->
+      <div style="display:flex;align-items:center;gap:8px;">
+        ${FORM_DATA.is_quiz ? `
+          <button type="button" class="btn secondary small" onclick="toggleQuizAnswerKey(${sIdx}, ${qIdx})" style="font-size:0.78rem;padding:4px 10px;background:#FEF3C7;color:#92400E;border-color:#FDE68A;">
+            🔑 Answer Key (${q.quiz_points || 0} pts)
+          </button>
+        ` : ''}
+      </div>
+
+      <!-- Actions: Duplicate, Delete, Required Switch -->
+      <div class="question-footer-actions" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <button type="button" onclick="moveQuestion(${sIdx}, ${qIdx}, -1)" title="Move up" style="background:none;border:none;cursor:pointer;font-size:0.9rem;color:#64748B;" ${qIdx === 0 ? 'disabled' : ''}>▲</button>
+        <button type="button" onclick="moveQuestion(${sIdx}, ${qIdx}, 1)" title="Move down" style="background:none;border:none;cursor:pointer;font-size:0.9rem;color:#64748B;" ${qIdx === FORM_DATA.sections[sIdx].questions.length - 1 ? 'disabled' : ''}>▼</button>
+        <button type="button" onclick="duplicateQuestion(${sIdx}, ${qIdx})" title="Duplicate question" style="background:none;border:none;cursor:pointer;font-size:1rem;color:#64748B;">📑</button>
+        <button type="button" onclick="deleteQuestion(${sIdx}, ${qIdx})" title="Delete question" style="background:none;border:none;cursor:pointer;font-size:1rem;color:#EF4444;">🗑️</button>
+        <div style="width:1px;height:20px;background:#CBD5E1;margin:0 4px;"></div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;color:#14213D;font-weight:600;cursor:pointer;">
+          <input type="checkbox" ${q.is_required ? 'checked' : ''} onchange="updateQuestionRequired(${sIdx}, ${qIdx}, this.checked)" style="accent-color:#FFB020;">
+          Required
+        </label>
+      </div>
+    </div>
+  `;
+}
+
+function buildQuestionBodyHtml(sIdx, qIdx, q) {
+  if (q.question_type === 'short_answer') {
+    return `<div style="padding:10px 0;border-bottom:1px dashed #CBD5E1;color:#94A3B8;font-size:0.9rem;max-width:320px;">Short answer text</div>`;
+  }
+  if (q.question_type === 'paragraph') {
+    return `<div style="padding:16px 0;border-bottom:1px dashed #CBD5E1;color:#94A3B8;font-size:0.9rem;">Long answer text</div>`;
+  }
+  if (q.question_type === 'date') {
+    return `<div style="display:flex;align-items:center;gap:8px;color:#94A3B8;font-size:0.9rem;padding:8px 0;">📅 Month, day, year</div>`;
+  }
+  if (q.question_type === 'time') {
+    return `<div style="display:flex;align-items:center;gap:8px;color:#94A3B8;font-size:0.9rem;padding:8px 0;">⏰ Time (hh:mm)</div>`;
+  }
+  if (q.question_type === 'file_upload') {
+    return `<div style="border:1.5px dashed #CBD5E1;border-radius:8px;padding:20px;text-align:center;color:#64748B;font-size:0.85rem;background:#F8FAFC;">
+      📁 Respondents can upload files (PDF, DOCX, PNG, JPG). Max 10MB.
+    </div>`;
+  }
+  if (q.question_type === 'linear_scale') {
+    return `
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+        <span style="font-size:0.85rem;color:#64748B;">Range:</span>
+        <select onchange="updateScaleRange(${sIdx}, ${qIdx}, 1, parseInt(this.value))" style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:0.85rem;">
+          <option value="5" ${q.scale_max === 5 ? 'selected' : ''}>1 to 5</option>
+          <option value="10" ${q.scale_max === 10 ? 'selected' : ''}>1 to 10</option>
+        </select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <input type="text" value="${escapeHtml(q.scale_min_label || '')}" placeholder="Label for 1 (e.g. Strongly Disagree)" onchange="updateScaleLabel(${sIdx}, ${qIdx}, 'min', this.value)" style="padding:8px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:0.85rem;">
+        <input type="text" value="${escapeHtml(q.scale_max_label || '')}" placeholder="Label for ${q.scale_max} (e.g. Strongly Agree)" onchange="updateScaleLabel(${sIdx}, ${qIdx}, 'max', this.value)" style="padding:8px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:0.85rem;">
+      </div>
+    `;
+  }
+  if (['multiple_choice', 'checkboxes', 'dropdown'].includes(q.question_type)) {
+    let optsHtml = '<div style="display:flex;flex-direction:column;gap:10px;">';
+
+    (q.options || []).forEach((opt, oIdx) => {
+      let indicatorHtml = '';
+      if (q.question_type === 'multiple_choice') {
+        indicatorHtml = `<input type="radio" disabled checked style="width:20px;height:20px;min-width:20px;accent-color:#FFB020;cursor:pointer;margin:0 4px 0 0;flex-shrink:0;" title="Radio Button Option">`;
+      } else if (q.question_type === 'checkboxes') {
+        indicatorHtml = `<input type="checkbox" disabled checked style="width:20px;height:20px;min-width:20px;accent-color:#FFB020;cursor:pointer;margin:0 4px 0 0;flex-shrink:0;" title="Checkbox Option">`;
+      } else {
+        indicatorHtml = `<span style="font-size:0.88rem;font-weight:700;color:#64748B;min-width:24px;text-align:center;">${oIdx + 1}.</span>`;
+      }
+
+      optsHtml += `
+        <div style="display:flex;align-items:center;gap:10px;">
+          ${indicatorHtml}
+          <input type="text" value="${escapeHtml(opt.text)}" placeholder="Option ${oIdx + 1}"
+                 oninput="updateOptionText(${sIdx}, ${qIdx}, ${oIdx}, this.value)"
+                 style="flex:1;padding:8px 12px;border:none;border-bottom:1.5px solid #E2E8F0;font-size:0.95rem;outline:none;background:transparent;transition:border-color .15s ease;"
+                 onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='#E2E8F0';">
+          ${FORM_DATA.sections.length > 1 && q.question_type === 'multiple_choice' ? `
+            <select onchange="updateOptionBranch(${sIdx}, ${qIdx}, ${oIdx}, this.value)" style="font-size:0.75rem;padding:4px 8px;border:1px solid #E2E8F0;border-radius:6px;background:#F8FAFC;">
+              <option value="">Continue to next section</option>
+              ${FORM_DATA.sections.map((s, secIndex) => `<option value="${s.id}" ${opt.go_to_section === s.id ? 'selected' : ''}>Go to Section ${secIndex + 1}</option>`).join('')}
+            </select>
+          ` : ''}
+          <button type="button" onclick="deleteOption(${sIdx}, ${qIdx}, ${oIdx})" style="background:none;border:none;color:#94A3B8;cursor:pointer;font-size:1.1rem;padding:4px;" title="Remove option">✕</button>
+        </div>
+      `;
+    });
+
+    let addIndicatorHtml = '';
+    if (q.question_type === 'multiple_choice') {
+      addIndicatorHtml = `<input type="radio" disabled style="width:20px;height:20px;opacity:0.35;flex-shrink:0;margin:0 4px 0 0;">`;
+    } else if (q.question_type === 'checkboxes') {
+      addIndicatorHtml = `<input type="checkbox" disabled style="width:20px;height:20px;opacity:0.35;flex-shrink:0;margin:0 4px 0 0;">`;
+    } else {
+      addIndicatorHtml = `<span style="font-size:0.88rem;color:#94A3B8;min-width:24px;text-align:center;">${(q.options || []).length + 1}.</span>`;
+    }
+
+    optsHtml += `
+      <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
+        ${addIndicatorHtml}
+        <button type="button" onclick="addOption(${sIdx}, ${qIdx})" style="background:none;border:none;color:#FFB020;font-weight:750;font-size:0.9rem;cursor:pointer;padding:6px 0;">+ Add option</button>
+      </div>
+    </div>`;
+    return optsHtml;
+  }
+  if (['multiple_choice_grid', 'checkbox_grid'].includes(q.question_type)) {
+    return `
+      <div class="editor-grid-builder" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <div>
+          <strong style="font-size:0.85rem;color:#64748B;display:block;margin-bottom:8px;">ROWS</strong>
+          ${(q.rows || []).map((r, rIdx) => `
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+              <span style="font-size:0.75rem;color:#94A3B8;">${rIdx + 1}.</span>
+              <input type="text" value="${escapeHtml(r.text)}" onchange="updateGridRow(${sIdx}, ${qIdx}, ${rIdx}, this.value)" style="flex:1;padding:5px 8px;border:1px solid #E2E8F0;border-radius:6px;font-size:0.82rem;">
+              <button type="button" onclick="deleteGridRow(${sIdx}, ${qIdx}, ${rIdx})" style="background:none;border:none;color:#94A3B8;cursor:pointer;">✕</button>
+            </div>
+          `).join('')}
+          <button type="button" onclick="addGridRow(${sIdx}, ${qIdx})" style="background:none;border:none;color:#FFB020;font-weight:700;font-size:0.8rem;cursor:pointer;margin-top:4px;">＋ Add row</button>
+        </div>
+        <div>
+          <strong style="font-size:0.85rem;color:#64748B;display:block;margin-bottom:8px;">COLUMNS</strong>
+          ${(q.columns || []).map((c, cIdx) => `
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+              <span style="font-size:0.75rem;color:#94A3B8;">${cIdx + 1}.</span>
+              <input type="text" value="${escapeHtml(c.text)}" onchange="updateGridColumn(${sIdx}, ${qIdx}, ${cIdx}, this.value)" style="flex:1;padding:5px 8px;border:1px solid #E2E8F0;border-radius:6px;font-size:0.82rem;">
+              <button type="button" onclick="deleteGridColumn(${sIdx}, ${qIdx}, ${cIdx})" style="background:none;border:none;color:#94A3B8;cursor:pointer;">✕</button>
+            </div>
+          `).join('')}
+          <button type="button" onclick="addGridColumn(${sIdx}, ${qIdx})" style="background:none;border:none;color:#FFB020;font-weight:700;font-size:0.8rem;cursor:pointer;margin-top:4px;">＋ Add column</button>
+        </div>
+      </div>
+    `;
+  }
+  return '';
+}
+
+// Helpers for Data Manipulation
+function updateQuestionTitle(sIdx, qIdx, val) {
+  FORM_DATA.sections[sIdx].questions[qIdx].title = val;
+  triggerAutoSave();
+}
+function updateQuestionType(sIdx, qIdx, type) {
+  const q = FORM_DATA.sections[sIdx].questions[qIdx];
+  q.question_type = type;
+  if (['multiple_choice', 'checkboxes', 'dropdown'].includes(type) && (!q.options || q.options.length === 0)) {
+    q.options = [{ id: 'opt_new_1', text: 'Option 1', is_correct: false, order: 0 }];
+  }
+  if (['multiple_choice_grid', 'checkbox_grid'].includes(type)) {
+    if (!q.rows || q.rows.length === 0) q.rows = [{ id: 'r1', text: 'Row 1', order: 0 }];
+    if (!q.columns || q.columns.length === 0) q.columns = [{ id: 'c1', text: 'Column 1', order: 0 }];
+  }
+  renderFormStructure();
+  triggerAutoSave();
+}
+function updateQuestionRequired(sIdx, qIdx, req) {
+  FORM_DATA.sections[sIdx].questions[qIdx].is_required = req;
+  triggerAutoSave();
+}
+function addOption(sIdx, qIdx) {
+  const q = FORM_DATA.sections[sIdx].questions[qIdx];
+  if (!q.options) q.options = [];
+  q.options.push({ id: 'opt_' + Date.now(), text: `Option ${q.options.length + 1}`, is_correct: false, order: q.options.length });
+  renderFormStructure();
+  triggerAutoSave();
+}
+function updateOptionText(sIdx, qIdx, oIdx, val) {
+  FORM_DATA.sections[sIdx].questions[qIdx].options[oIdx].text = val;
+  triggerAutoSave();
+}
+function updateOptionBranch(sIdx, qIdx, oIdx, secId) {
+  FORM_DATA.sections[sIdx].questions[qIdx].options[oIdx].go_to_section = secId || null;
+  triggerAutoSave();
+}
+function deleteOption(sIdx, qIdx, oIdx) {
+  FORM_DATA.sections[sIdx].questions[qIdx].options.splice(oIdx, 1);
+  renderFormStructure();
+  triggerAutoSave();
+}
+function updateScaleRange(sIdx, qIdx, min, max) {
+  const q = FORM_DATA.sections[sIdx].questions[qIdx];
+  q.scale_min = min;
+  q.scale_max = max;
+  renderFormStructure();
+  triggerAutoSave();
+}
+function updateScaleLabel(sIdx, qIdx, kind, val) {
+  const q = FORM_DATA.sections[sIdx].questions[qIdx];
+  if (kind === 'min') q.scale_min_label = val;
+  else q.scale_max_label = val;
+  triggerAutoSave();
+}
+function addGridRow(sIdx, qIdx) {
+  const q = FORM_DATA.sections[sIdx].questions[qIdx];
+  if (!q.rows) q.rows = [];
+  q.rows.push({ id: 'r_' + Date.now(), text: `Row ${q.rows.length + 1}`, order: q.rows.length });
+  renderFormStructure();
+  triggerAutoSave();
+}
+function updateGridRow(sIdx, qIdx, rIdx, val) {
+  FORM_DATA.sections[sIdx].questions[qIdx].rows[rIdx].text = val;
+  triggerAutoSave();
+}
+function deleteGridRow(sIdx, qIdx, rIdx) {
+  FORM_DATA.sections[sIdx].questions[qIdx].rows.splice(rIdx, 1);
+  renderFormStructure();
+  triggerAutoSave();
+}
+function addGridColumn(sIdx, qIdx) {
+  const q = FORM_DATA.sections[sIdx].questions[qIdx];
+  if (!q.columns) q.columns = [];
+  q.columns.push({ id: 'c_' + Date.now(), text: `Column ${q.columns.length + 1}`, order: q.columns.length });
+  renderFormStructure();
+  triggerAutoSave();
+}
+function updateGridColumn(sIdx, qIdx, cIdx, val) {
+  FORM_DATA.sections[sIdx].questions[qIdx].columns[cIdx].text = val;
+  triggerAutoSave();
+}
+function deleteGridColumn(sIdx, qIdx, cIdx) {
+  FORM_DATA.sections[sIdx].questions[qIdx].columns.splice(cIdx, 1);
+  renderFormStructure();
+  triggerAutoSave();
+}
+function addNewQuestion() {
+  const sIdx = FORM_DATA.sections.length - 1;
+  FORM_DATA.sections[sIdx].questions.push({
+    id: 'q_' + Date.now(),
+    title: 'Untitled Question',
+    question_type: 'multiple_choice',
+    is_required: false,
+    order: FORM_DATA.sections[sIdx].questions.length,
+    options: [
+      { id: 'opt_' + Date.now() + '_1', text: 'Option 1', is_correct: false, order: 0 }
+    ],
+    quiz_points: 1
+  });
+  renderFormStructure();
+  triggerAutoSave();
+}
+function duplicateQuestion(sIdx, qIdx) {
+  const orig = FORM_DATA.sections[sIdx].questions[qIdx];
+  const copy = JSON.parse(JSON.stringify(orig));
+  copy.id = 'q_' + Date.now();
+  copy.title += ' (Copy)';
+  FORM_DATA.sections[sIdx].questions.splice(qIdx + 1, 0, copy);
+  renderFormStructure();
+  triggerAutoSave();
+}
+function deleteQuestion(sIdx, qIdx) {
+  FORM_DATA.sections[sIdx].questions.splice(qIdx, 1);
+  renderFormStructure();
+  triggerAutoSave();
+}
+function moveQuestion(sIdx, qIdx, delta) {
+  const list = FORM_DATA.sections[sIdx].questions;
+  const target = qIdx + delta;
+  if (target < 0 || target >= list.length) return;
+  const temp = list[qIdx];
+  list[qIdx] = list[target];
+  list[target] = temp;
+  renderFormStructure();
+  triggerAutoSave();
+}
+function addNewSection() {
+  FORM_DATA.sections.push({
+    id: 'sec_' + Date.now(),
+    title: `Section ${FORM_DATA.sections.length + 1}`,
+    description: '',
+    order: FORM_DATA.sections.length,
+    questions: []
+  });
+  renderFormStructure();
+  triggerAutoSave();
+}
+function deleteSection(sIdx) {
+  if (FORM_DATA.sections.length <= 1) return;
+  FORM_DATA.sections.splice(sIdx, 1);
+  renderFormStructure();
+  triggerAutoSave();
+}
+function updateSectionTitle(sIdx, val) {
+  FORM_DATA.sections[sIdx].title = val;
+  triggerAutoSave();
+}
+
+// AutoSave Implementation
+function triggerAutoSave() {
+  const badge = document.getElementById('save-status-badge');
+  badge.innerHTML = '<span style="color:#FFB020;">●</span> Saving…';
+  if (typeof recordHistory === 'function') recordHistory();
+
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => {
+    executeAutoSave();
+  }, 600);
+}
+
+function executeAutoSave() {
+  const badge = document.getElementById('save-status-badge');
+  const payload = {
+    title: FORM_DATA.title,
+    description: FORM_DATA.description,
+    theme: FORM_DATA.theme,
+    status: FORM_DATA.status || 'published',
+    sections: FORM_DATA.sections.map((s, sIdx) => ({
+      id: String(s.id).startsWith('sec_') ? null : s.id,
+      title: s.title,
+      description: s.description,
+      order: sIdx,
+      questions: (s.questions || []).map((q, qIdx) => ({
+        id: String(q.id).startsWith('q_') ? null : q.id,
+        title: q.title,
+        description: q.description || '',
+        question_type: q.question_type,
+        is_required: q.is_required,
+        order: qIdx,
+        scale_min: q.scale_min || 1,
+        scale_max: q.scale_max || 5,
+        scale_min_label: q.scale_min_label || '',
+        scale_max_label: q.scale_max_label || '',
+        quiz_points: q.quiz_points || 0,
+        options: (q.options || []).map((o, oIdx) => ({
+          id: String(o.id).startsWith('opt_') ? null : o.id,
+          text: o.text,
+          is_correct: o.is_correct || false,
+          order: oIdx,
+          go_to_section_id: o.go_to_section || null
+        })),
+        rows: (q.rows || []).map((r, rIdx) => ({
+          id: String(r.id).startsWith('r_') ? null : r.id,
+          text: r.text,
+          order: rIdx
+        })),
+        columns: (q.columns || []).map((c, cIdx) => ({
+          id: String(c.id).startsWith('c_') ? null : c.id,
+          text: c.text,
+          order: cIdx
+        }))
+      }))
+    }))
+  };
+
+  fetch('/forms/api/' + FORM_DATA.pk + '/autosave/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': '{{ csrf_token }}'
+    },
+    body: JSON.stringify(payload)
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.status === 'ok') {
+      badge.innerHTML = '<span style="color:#0D9488;">✓</span> Saved to cloud';
+    } else {
+      badge.innerHTML = '<span style="color:#EF4444;">✕</span> Error saving';
+    }
+  })
+  .catch(() => {
+    badge.innerHTML = '<span style="color:#EF4444;">✕</span> Offline';
+  });
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Modal Triggers
+function openSettingsModal() {
+  document.getElementById('settings-modal').style.display = 'flex';
+}
+function closeSettingsModal() {
+  document.getElementById('settings-modal').style.display = 'none';
+}
+function saveSettings(e) {
+  e.preventDefault();
+  const formEl = document.getElementById('settings-form');
+  const formData = new FormData(formEl);
+  const payload = {
+    is_quiz: formEl.querySelector('[name="is_quiz"]').checked,
+    show_quiz_score: formEl.querySelector('[name="show_quiz_score"]')?.checked || false,
+    show_correct_answers: formEl.querySelector('[name="show_correct_answers"]')?.checked || false,
+    collect_emails: formEl.querySelector('[name="collect_emails"]').checked,
+    limit_one_response: formEl.querySelector('[name="limit_one_response"]').checked,
+    allow_multiple_submissions: formEl.querySelector('[name="allow_multiple_submissions"]').checked,
+    is_accepting_responses: formEl.querySelector('[name="is_accepting_responses"]').checked,
+    max_responses: formEl.querySelector('[name="max_responses"]').value || null,
+    closing_date: formEl.querySelector('[name="closing_date"]').value || null,
+    show_progress_bar: formEl.querySelector('[name="show_progress_bar"]').checked,
+    shuffle_questions: formEl.querySelector('[name="shuffle_questions"]').checked,
+    confirmation_message: formEl.querySelector('[name="confirmation_message"]').value
+  };
+
+  fetch('/forms/api/' + FORM_DATA.pk + '/settings/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': '{{ csrf_token }}'
+    },
+    body: JSON.stringify(payload)
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.status === 'ok') {
+      FORM_DATA.is_quiz = payload.is_quiz;
+      document.getElementById('quiz-banner').style.display = payload.is_quiz ? 'flex' : 'none';
+      renderFormStructure();
+      closeSettingsModal();
+    }
+  });
+}
+
+function openThemeModal() {
+  document.getElementById('theme-modal').style.display = 'flex';
+}
+function closeThemeModal() {
+  document.getElementById('theme-modal').style.display = 'none';
+}
+function applyTheme(themeKey) {
+  FORM_DATA.theme = themeKey;
+  const headerCard = document.getElementById('form-header-card');
+  const colors = {
+    classic_linen: '#FFB020',
+    navy_professional: '#14213D',
+    amber_minimal: '#F59E0B',
+    teal_modern: '#0D9488',
+    purple_creative: '#8B5CF6'
+  };
+  headerCard.style.borderTopColor = colors[themeKey] || '#FFB020';
+  triggerAutoSave();
+}
+
+function openPreviewModal() {
+  const modal = document.getElementById('preview-modal');
+  const iframe = document.getElementById('preview-iframe');
+  const previewUrl = '{% url "public_form_view" form.share_code %}?preview=1&_t=' + Date.now();
+  iframe.src = previewUrl;
+  const newTabBtn = document.getElementById('preview-newtab-link');
+  if (newTabBtn) newTabBtn.href = previewUrl;
+  setPreviewViewport('100%');
+  modal.style.display = 'flex';
+}
+
+function closePreviewModal() {
+  const modal = document.getElementById('preview-modal');
+  modal.style.display = 'none';
+  const iframe = document.getElementById('preview-iframe');
+  iframe.src = 'about:blank';
+}
+
+function setPreviewViewport(width) {
+  const iframe = document.getElementById('preview-iframe');
+  iframe.style.maxWidth = width;
+  ['desktop', 'tablet', 'mobile'].forEach(dev => {
+    const btn = document.getElementById('prev-btn-' + dev);
+    if (!btn) return;
+    const isTarget = (width === '100%' && dev === 'desktop') || (width === '768px' && dev === 'tablet') || (width === '375px' && dev === 'mobile');
+    btn.style.background = isTarget ? 'rgba(255,255,255,0.2)' : 'transparent';
+    btn.style.borderColor = isTarget ? '#FFB020' : 'rgba(255,255,255,0.3)';
+  });
+}
+
+function openShareModal() {
+  updateShareModalStatusUi();
+  switchShareTab('link');
+  document.getElementById('share-modal').style.display = 'flex';
+}
+
+function closeShareModal() {
+  document.getElementById('share-modal').style.display = 'none';
+}
+
+function updateShareModalStatusUi() {
+  const isPublished = (FORM_DATA.status === 'published');
+  const card = document.getElementById('share-status-card');
+  const dot = document.getElementById('share-status-dot');
+  const title = document.getElementById('share-status-title');
+  const desc = document.getElementById('share-status-desc');
+  const btn = document.getElementById('share-modal-publish-btn');
+  const topbarBtn = document.getElementById('publish-toggle-btn');
+
+  if (isPublished) {
+    card.style.background = '#ECFDF5';
+    card.style.border = '1px solid #A7F3D0';
+    dot.style.background = '#10B981';
+    title.textContent = 'Live & Accepting Responses';
+    title.style.color = '#065F46';
+    desc.textContent = 'Anyone with the link can open and submit responses.';
+    desc.style.color = '#047857';
+    btn.textContent = 'Pause (Draft)';
+    btn.style.background = '#F1F5F9';
+    btn.style.color = '#475569';
+    btn.style.border = '1px solid #CBD5E1';
+
+    if (topbarBtn) {
+      topbarBtn.textContent = '● Live · Share ↗';
+      topbarBtn.style.background = '#0D9488';
+      topbarBtn.style.color = '#FFFFFF';
+      topbarBtn.style.borderColor = '#0D9488';
+    }
+  } else {
+    card.style.background = '#FFFBEB';
+    card.style.border = '1.5px solid #FDE68A';
+    dot.style.background = '#F59E0B';
+    title.textContent = 'Draft Mode (Link Inactive)';
+    title.style.color = '#92400E';
+    desc.textContent = 'Respondents will see "no longer accepting responses" until published.';
+    desc.style.color = '#B45309';
+    btn.textContent = '🚀 Publish Form Now';
+    btn.style.background = '#0D9488';
+    btn.style.color = '#FFFFFF';
+    btn.style.border = 'none';
+
+    if (topbarBtn) {
+      topbarBtn.textContent = '🚀 Publish & Share';
+      topbarBtn.style.background = '#FFB020';
+      topbarBtn.style.color = '#14213D';
+      topbarBtn.style.borderColor = '#FFB020';
+    }
+  }
+}
+
+function togglePublishFromModal() {
+  const btn = document.getElementById('share-modal-publish-btn');
+  btn.disabled = true;
+  btn.textContent = 'Updating…';
+
+  fetch('/forms/api/' + FORM_DATA.pk + '/publish/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': '{{ csrf_token }}'
+    }
+  })
+  .then(r => r.json())
+  .then(data => {
+    btn.disabled = false;
+    if (data.status === 'ok' || data.status === 'success') {
+      FORM_DATA.status = data.form_status;
+      updateShareModalStatusUi();
+      showToast(data.form_status === 'published' ? '🎉 Form published and live!' : 'Form moved to Draft.');
+    }
+  })
+  .catch(() => {
+    btn.disabled = false;
+    alert('Network error while updating publish status.');
+  });
+}
+
+function switchShareTab(tabName) {
+  document.querySelectorAll('.share-tab-content').forEach(c => c.style.display = 'none');
+  document.querySelectorAll('.share-tab-btn').forEach(b => {
+    b.style.color = '#64748B';
+    b.style.borderBottomColor = 'transparent';
+  });
+
+  const content = document.getElementById('share-content-' + tabName);
+  const btn = document.getElementById('tab-btn-' + tabName);
+  if (content) content.style.display = 'block';
+  if (btn) {
+    btn.style.color = '#14213D';
+    btn.style.borderBottomColor = '#FFB020';
+  }
+}
+
+function copyShareUrl() {
+  const input = document.getElementById('share-link-input');
+  input.select();
+  navigator.clipboard.writeText(input.value);
+  const btn = document.getElementById('copy-share-btn');
+  btn.textContent = 'Copied!';
+  setTimeout(() => btn.textContent = 'Copy', 2000);
+}
+
+function copyEmbedCode() {
+  const input = document.getElementById('share-embed-input');
+  input.select();
+  navigator.clipboard.writeText(input.value);
+  showToast('Embed code copied to clipboard!');
+}
+
+function openImportModal() {
+  document.getElementById('import-modal').style.display = 'flex';
+}
+function closeImportModal() {
+  document.getElementById('import-modal').style.display = 'none';
+}
+function submitImport() {
+  const selected = document.querySelector('input[name="source_form_id"]:checked');
+  if (!selected) {
+    alert('Please select a form to import from.');
+    return;
+  }
+  fetch('/forms/api/' + FORM_DATA.pk + '/import-questions/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': '{{ csrf_token }}'
+    },
+    body: JSON.stringify({ source_form_id: selected.value })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.status === 'ok') {
+      window.location.reload();
+    }
+  });
+}
+
+function showToast(message, isSuccess = true) {
+  let toast = document.getElementById('editor-toast-notification');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'editor-toast-notification';
+    toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:30px;font-size:0.9rem;font-weight:700;z-index:9999;box-shadow:0 8px 24px rgba(0,0,0,0.18);transition:all .3s ease;display:flex;align-items:center;gap:10px;pointer-events:none;';
+    document.body.appendChild(toast);
+  }
+  toast.style.background = isSuccess ? '#0D9488' : '#DC2626';
+  toast.style.color = '#FFFFFF';
+  toast.innerHTML = message;
+  toast.style.opacity = '1';
+  toast.style.transform = 'translateX(-50%) translateY(0)';
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateX(-50%) translateY(20px)';
+  }, 4000);
+}
+
+function togglePublishStatus() {
+  const btn = document.getElementById('publish-toggle-btn');
+  btn.disabled = true;
+  btn.style.opacity = '0.75';
+
+  fetch('/forms/api/' + FORM_DATA.pk + '/publish/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': '{{ csrf_token }}'
+    }
+  })
+  .then(r => r.json())
+  .then(data => {
+    btn.disabled = false;
+    btn.style.opacity = '1';
+    if (data.status === 'ok' || data.status === 'success') {
+      const isPublished = (data.form_status === 'published' || data.is_published === true);
+      FORM_DATA.status = isPublished ? 'published' : 'draft';
+      if (isPublished) {
+        btn.textContent = 'Published ✓';
+        btn.style.background = '#0D9488';
+        btn.style.color = '#FFFFFF';
+        btn.style.borderColor = '#0D9488';
+        showToast('🎉 Form is now Published! Anyone with the link can submit responses.');
+      } else {
+        btn.textContent = 'Publish';
+        btn.style.background = '#FFB020';
+        btn.style.color = '#14213D';
+        btn.style.borderColor = '#FFB020';
+        showToast('Form returned to Draft mode.', false);
+      }
+    } else {
+      alert('Error updating status: ' + (data.message || 'Unknown error'));
+    }
+  })
+  .catch(err => {
+    btn.disabled = false;
+    btn.style.opacity = '1';
+    alert('Network error while toggling publish status.');
+  });
+}
+
+// Undo / Redo History Stack
+const historyStack = [];
+let historyIndex = -1;
+let isRestoringHistory = false;
+
+function recordHistory() {
+  if (isRestoringHistory) return;
+  const snapshot = JSON.stringify(FORM_DATA);
+  if (historyIndex >= 0 && historyStack[historyIndex] === snapshot) return;
+  if (historyIndex < historyStack.length - 1) {
+    historyStack.splice(historyIndex + 1);
+  }
+  historyStack.push(snapshot);
+  if (historyStack.length > 50) historyStack.shift();
+  historyIndex = historyStack.length - 1;
+  updateUndoRedoButtons();
+}
+
+function performUndo() {
+  if (historyIndex > 0) {
+    isRestoringHistory = true;
+    historyIndex--;
+    FORM_DATA = JSON.parse(historyStack[historyIndex]);
+    renderFormStructure();
+    triggerAutoSave();
+    isRestoringHistory = false;
+    updateUndoRedoButtons();
+    showToast('↩ Undone');
+  }
+}
+
+function performRedo() {
+  if (historyIndex < historyStack.length - 1) {
+    isRestoringHistory = true;
+    historyIndex++;
+    FORM_DATA = JSON.parse(historyStack[historyIndex]);
+    renderFormStructure();
+    triggerAutoSave();
+    isRestoringHistory = false;
+    updateUndoRedoButtons();
+    showToast('↪ Redone');
+  }
+}
+
+function updateUndoRedoButtons() {
+  const undoBtn = document.getElementById('topbar-undo-btn');
+  const redoBtn = document.getElementById('topbar-redo-btn');
+  if (undoBtn) {
+    undoBtn.disabled = historyIndex <= 0;
+    undoBtn.style.opacity = historyIndex <= 0 ? '0.4' : '1';
+  }
+  if (redoBtn) {
+    redoBtn.disabled = historyIndex >= historyStack.length - 1;
+    redoBtn.style.opacity = historyIndex >= historyStack.length - 1 ? '0.4' : '1';
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    if (e.shiftKey) {
+      e.preventDefault();
+      performRedo();
+    } else {
+      e.preventDefault();
+      performUndo();
+    }
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+    e.preventDefault();
+    performRedo();
+  }
+});
+
+// Initial render
+renderFormStructure();
+recordHistory();
+</script>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "polls/base.html" %}
+{% block title %}Slide themes · AgenticX Voice{% endblock %}
+{% block content %}
+<div class="page-shell" data-motion="rise">
+  <header class="page-header">
+    <div>
+      <span class="eyebrow">PRESENTATION THEMES</span>
+      <h1>Five slide designs, eight slide types each</h1>
+      <p class="muted">A theme changes only the slide itself. Your navbar, presenter toolbar, join code, timer and controls stay exactly the same.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn" href="{% url 'presentation_create' %}">＋ New presentation</a>
+    </div>
+  </header>
+
+  <div class="theme-gallery">
+    {% for t in slide_themes %}
+    <section class="theme-gallery-block" id="theme-{{ t.key }}" aria-labelledby="theme-title-{{ t.key }}">
+      <div class="theme-gallery-head">
+        <div>
+          <h2 id="theme-title-{{ t.key }}">{{ t.label }}</h2>
+          <p class="muted">{{ t.tagline }} · {{ t.description }}</p>
+        </div>
+        <div class="page-actions">
+          <span class="theme-swatches-row" aria-hidden="true">{% for c in t.colors %}<i style="background:{{ c }}"></i>{% endfor %}</span>
+          <a class="btn secondary small" href="{% url 'theme_sample_pptx' t.key %}">↓ Sample .pptx</a>
+        </div>
+      </div>
+      <div class="theme-slides-grid">
+        {% for kind, caption in slide_kinds %}
+        <figure class="theme-slide-fig">
+          {% include "polls/_slide_preview.html" with theme=t.key kind=kind %}
+          <figcaption>{{ caption }}</figcaption>
+        </figure>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

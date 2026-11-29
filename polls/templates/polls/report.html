@@ -1,0 +1,270 @@
+{% extends "polls/base.html" %}
+{% block title %}Executive Report · {{ presentation.title }} · AgenticX Voice{% endblock %}
+{% block main_class %}container report-container{% endblock %}
+{% block content %}
+<div class="report-page">
+{% include "polls/_presentation_tabs.html" %}
+<header class="report-header no-print" data-motion="rise">
+  <div>
+    <a class="back-link" href="{% url 'manage' presentation.pk %}">← Back to editor</a>
+    <span class="eyebrow">SESSION INSIGHTS</span>
+    <h1>{{ presentation.title }}</h1>
+    <p class="muted">Audience report · {{ now|date:"M d, Y · H:i" }} · Join code <strong>{{ presentation.display_code }}</strong></p>
+  </div>
+  <nav class="report-actions" aria-label="Report actions">
+    <button class="btn" type="button" onclick="window.print();"><span aria-hidden="true">🖨️</span> Print / Save PDF</button>
+    <a class="btn secondary" href="{% url 'export_csv' presentation.pk %}">Export CSV</a>
+    <a class="btn secondary" href="{% url 'export_pptx' presentation.pk %}">Export PPTX</a>
+  </nav>
+</header>
+
+<!-- Print-Only Cover Header -->
+<div class="print-only print-header">
+  <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--border);padding-bottom:12px;margin-bottom:20px;">
+    <div>
+      <p class="print-title" style="font-size:24pt;font-weight:800;color:var(--text);margin:0 0 6px;">{{ presentation.title }}</p>
+      <p style="margin:0;color:var(--muted);font-size:11pt;">AgenticX Voice Executive Presentation Summary · Join Code: {{ presentation.display_code }}</p>
+    </div>
+    <div style="text-align:right;">
+      <span style="font-size:14pt;font-weight:700;color:var(--primary);">AgenticX Voice</span>
+      <p style="margin:4px 0 0;font-size:9pt;color:var(--muted);">{{ now|date:"F j, Y · H:i" }}</p>
+    </div>
+  </div>
+</div>
+
+<!-- Executive Summary Metric Cards -->
+<section class="report-kpi-grid" aria-label="Session summary" data-motion="rise">
+  <article class="card kpi-card">
+    <span class="kpi-label">TOTAL QUESTIONS</span>
+    <div class="kpi-value" data-countup="{{ slides_data|length }}">{{ slides_data|length }}</div>
+    <span class="kpi-sub">Configured slides</span>
+  </article>
+  <article class="card kpi-card">
+    <span class="kpi-label">TOTAL PARTICIPANTS</span>
+    <div class="kpi-value" data-countup="{{ total_participants }}">{{ total_participants }}</div>
+    <span class="kpi-sub">Unique audience members</span>
+  </article>
+  <article class="card kpi-card">
+    <span class="kpi-label">TOTAL RESPONSES</span>
+    <div class="kpi-value" data-countup="{{ total_responses }}">{{ total_responses }}</div>
+    <span class="kpi-sub">Total answers cast</span>
+  </article>
+  <article class="card kpi-card">
+    <span class="kpi-label">ENGAGEMENT RATIO</span>
+    <div class="kpi-value">
+      {% if total_participants and slides_data %}
+        {% widthratio total_responses total_participants 1 as ratio %}
+        {{ ratio }}×
+      {% else %}
+        0×
+      {% endif %}
+    </div>
+    <span class="kpi-sub">Answers per participant</span>
+  </article>
+</section>
+
+<!-- Slide-by-Slide Breakdown -->
+<section class="report-slides-flow" aria-label="Question-by-question results">
+  {% for item in slides_data %}
+    <article class="card report-slide-card" data-motion="rise">
+      <div class="report-slide-header">
+        <div class="report-slide-index">Question {{ forloop.counter|stringformat:"02d" }}</div>
+        <div style="flex:1;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+            <span class="badge type-{{ item.slide.type }}">{{ item.slide.get_type_display }}</span>
+            <span class="muted small-text">{{ item.total_answers }} total response{{ item.total_answers|pluralize }}</span>
+          </div>
+          <h2 class="report-slide-question">{{ item.slide.question }}</h2>
+        </div>
+      </div>
+
+      <div class="report-slide-body">
+        {% if item.slide.type == 'poll' or item.slide.type == 'quiz' or item.slide.type == 'truefalse' %}
+          <div class="report-table-wrap">
+            <table class="report-table">
+              <thead>
+                <tr>
+                  <th style="width:40%;">Option</th>
+                  <th style="width:15%;">Votes</th>
+                  <th style="width:15%;">Percentage</th>
+                  <th style="width:30%;">Distribution</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for st in item.opt_stats %}
+                  <tr {% if item.slide.type == 'quiz' and st.option.is_correct %}class="report-correct-row"{% endif %}>
+                    <td>
+                      <strong>{{ st.option.text }}</strong>
+                      {% if item.slide.type == 'quiz' and st.option.is_correct %}
+                        <span class="badge ok" style="margin-left:6px;">✓ Correct</span>
+                      {% endif %}
+                    </td>
+                    <td>{{ st.count }}</td>
+                    <td><strong>{{ st.pct }}%</strong></td>
+                    <td>
+                      <div class="report-pct-bar-wrap">
+                        <div class="report-pct-bar" style="width:{{ st.pct }}%;"></div>
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+        {% elif item.slide.type == 'scale' %}
+          <div class="report-scale-summary">
+            <div class="report-scale-score">
+              <span class="eyebrow">AVERAGE RATING</span>
+              <div class="report-avg-large">{{ item.results.average|default:"—" }}</div>
+              <span class="muted small-text">Range {{ item.slide.scale_min }} to {{ item.slide.scale_max }}</span>
+            </div>
+            <div class="report-scale-dist">
+              <div class="report-table-wrap">
+                <table class="report-table">
+                  <thead>
+                    <tr>
+                      <th>Score</th>
+                      <th>Count</th>
+                      <th>Distribution</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for val, cnt in item.results.counts.items %}
+                      <tr>
+                        <td>
+                          <strong>{{ val }}</strong>
+                          {% if forloop.first and item.slide.scale_min_label %}<small class="muted">({{ item.slide.scale_min_label }})</small>{% endif %}
+                          {% if forloop.last and item.slide.scale_max_label %}<small class="muted">({{ item.slide.scale_max_label }})</small>{% endif %}
+                        </td>
+                        <td>{{ cnt }}</td>
+                        <td>
+                          <div class="report-pct-bar-wrap">
+                            {% if item.total_answers %}
+                              {% widthratio cnt item.total_answers 100 as pct %}
+                              <div class="report-pct-bar" style="width:{{ pct }}%;"></div>
+                            {% else %}
+                              <div class="report-pct-bar" style="width:0%;"></div>
+                            {% endif %}
+                          </div>
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+        {% elif item.slide.type == 'ranking' or item.slide.type == 'points100' %}
+          <div class="report-ranking-summary">
+            <div class="report-table-wrap">
+              <table class="report-table">
+                <thead>
+                  <tr>
+                    <th style="width:10%;">Rank</th>
+                    <th style="width:50%;">Feature / Option</th>
+                    <th style="width:20%;">{% if item.slide.type == 'points100' %}Avg points{% else %}Borda Points{% endif %}</th>
+                    <th style="width:20%;">Relative Score</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for st in item.opt_stats %}
+                    <tr>
+                      <td><strong class="report-rank-badge">#{{ forloop.counter }}</strong></td>
+                      <td><strong>{{ st.option.text }}</strong></td>
+                      <td>{{ st.score }} pts</td>
+                      <td>
+                        <div class="report-pct-bar-wrap">
+                          <div class="report-pct-bar" style="width:{% if item.opt_stats.0.score %}{% widthratio st.score item.opt_stats.0.score 100 %}{% else %}0{% endif %}%;"></div>
+                        </div>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        {% elif item.slide.type == 'qa' %}
+          <div class="report-qa-list">
+            {% if item.results.questions %}
+              <div class="report-qa-grid">
+                {% for q in item.results.questions %}
+                  <div class="report-qa-item {% if q.answered %}is-answered{% endif %}">
+                    <div class="report-qa-upvotes">
+                      <span class="report-qa-count">▲ {{ q.upvotes }}</span>
+                      <small class="muted">upvote{{ q.upvotes|pluralize }}</small>
+                    </div>
+                    <div class="report-qa-content">
+                      <p class="report-qa-text">{{ q.text }}</p>
+                      {% if q.answered %}
+                        <span class="badge ok">✓ Marked Answered</span>
+                      {% endif %}
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="muted">No questions were submitted during this Q&A session.</p>
+            {% endif %}
+          </div>
+
+        {% elif item.slide.type == 'content' %}
+          <div class="report-content-slide">
+            <span class="eyebrow">ANNOUNCEMENT / CONTENT</span>
+            {% if item.options %}
+              <ul class="report-bullets">
+                {% for opt in item.options %}
+                  <li>{{ opt.text }}</li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="muted">Informational slide displayed during presentation.</p>
+            {% endif %}
+          </div>
+
+        {% elif item.slide.type == 'wordcloud' %}
+          <div class="report-words-summary">
+            {% if item.results.words %}
+              <div class="report-word-tags">
+                {% for w in item.results.words %}
+                  <span class="report-word-tag">
+                    <strong>{{ w.word }}</strong>
+                    <span class="report-word-count">{{ w.count }}</span>
+                  </span>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="muted">No words submitted yet.</p>
+            {% endif %}
+          </div>
+
+        {% else %}
+          <!-- Open Text Entries -->
+          <div class="report-entries-summary">
+            {% if item.results.entries %}
+              <div class="report-entries-grid">
+                {% for e in item.results.entries %}
+                  <div class="report-entry-card">
+                    <p>{{ e.text }}</p>
+                    {% if e.group %}<span class="badge">{{ e.group }}</span>{% endif %}
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="muted">No text answers submitted.</p>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </article>
+  {% empty %}
+    <div class="card empty-questions" data-motion="rise">
+      <h3>No questions in this presentation yet.</h3>
+      <p class="muted">Add questions in the presentation editor to generate an executive report.</p>
+    </div>
+  {% endfor %}
+</section>
+</div>
+{% endblock %}

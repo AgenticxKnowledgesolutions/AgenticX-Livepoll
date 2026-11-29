@@ -1,0 +1,224 @@
+{% extends "polls/base.html" %}
+{% load static %}
+{% block title %}Presenting · {{ presentation.title }} · AgenticX Voice{% endblock %}
+{% block body_class %}presenter-page{% endblock %}
+{% block main_class %}presenter-main{% endblock %}
+{% block content %}
+<!-- Floating Emoji Live Reactions Stream -->
+<div id="reaction-stream" class="reaction-stream" style="position:fixed;bottom:24px;right:28px;pointer-events:none;z-index:9999;width:120px;height:420px;overflow:hidden;"></div>
+
+<!-- Archive Session Modal -->
+<div class="modal-overlay" id="archive-session-modal" hidden>
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>📦 Archive Current Session Run</h3>
+      <button class="modal-close-btn" type="button" id="archive-close-btn" aria-label="Close">✕</button>
+    </div>
+    <form method="post" action="{% url 'presentation_archive_session' presentation.pk %}">
+      {% csrf_token %}
+      <div class="modal-body">
+        <p class="muted">This will save a permanent snapshot of all current attendee responses into a historical session archive, then clear the live stage so you can run the presentation again with a new audience.</p>
+        <label class="form-label" for="session_name_input">Session Name / Label</label>
+        <input type="text" name="session_name" id="session_name_input" class="form-input" placeholder="e.g. Morning Keynote / Class 101" style="width:100%;">
+        <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:20px;">
+          <button class="btn secondary" type="button" id="archive-cancel-btn">Cancel</button>
+          <button class="btn" type="submit">Archive & Start Fresh</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="app" class="presenter-app present-live-shell" data-code="{{ presentation.join_code }}" data-pk="{{ presentation.pk }}"
+     data-csrf="{{ csrf_token }}">
+  <header class="presenter-top" data-motion="rise">
+    <a class="brand" href="{% url 'manage' presentation.pk %}" aria-label="Back to presentation editor">
+      <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="30" height="30">
+      <span>AgenticX <span class="brand-voice">Voice</span></span>
+    </a>
+    <div class="presenter-top-actions">
+      <span class="presenter-live"><i></i> LIVE</span>
+      <button class="join-pill" id="join-pill" type="button" aria-haspopup="dialog" title="Show the join code and QR code (J)">
+        <span aria-hidden="true">⌗</span> Join · <strong>{{ presentation.display_code }}</strong>
+      </button>
+      <button class="btn secondary small" id="fullscreen" type="button" aria-label="Enter full screen">⛶ <span>Full screen</span></button>
+      <details class="more-menu" id="more-menu">
+        <summary class="btn secondary small" aria-label="More presenter options">⋯ More</summary>
+        <div class="more-menu-list" role="menu">
+          <button type="button" id="timer-open-btn" role="menuitem"><span aria-hidden="true">⏱</span> Timer</button>
+          <button type="button" id="presenter-remote-btn" role="menuitem"><span aria-hidden="true">📱</span> Phone remote</button>
+          <button type="button" id="presenter-sound-btn" role="menuitem"><span aria-hidden="true" id="sound-icon">🔈</span> Sound effects</button>
+          <button type="button" id="presenter-archive-btn" role="menuitem"><span aria-hidden="true">📦</span> Archive this run</button>
+          <button type="button" id="presenter-reset-votes" role="menuitem" class="is-danger"><span aria-hidden="true">↺</span> Clear votes on this question</button>
+        </div>
+      </details>
+      <button class="btn secondary danger-btn small" id="btn-end-session" type="button">End presentation</button>
+    </div>
+  </header>
+
+  <section class="presenter-stage live-question-stage" aria-live="polite" aria-labelledby="question" data-motion="rise">
+    <div class="stage-meta">
+      <span class="stage-counter" id="slide-counter">Connecting…</span>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span class="stage-presence"><span class="presence-dot"></span><strong id="presence-count">1</strong> in room</span>
+        <span class="stage-votes"><span class="live-pulse"></span><strong id="vote-total">0</strong> <span>answer<span id="vote-plural">s</span></span></span>
+      </div>
+    </div>
+    <div class="stage-progress" aria-hidden="true"><span id="slide-progress"></span></div>
+
+    <!-- Visual Interactive Countdown Timer -->
+    <div class="stage-timer-strip" id="stage-timer-strip" hidden>
+      <div class="timer-display-wrap">
+        <span class="timer-icon" aria-hidden="true">⏱</span>
+        <span class="timer-countdown" id="timer-countdown">00:30</span>
+      </div>
+      <div class="timer-quick-actions">
+        <button class="timer-preset-btn" data-time="15" type="button">15s</button>
+        <button class="timer-preset-btn active" data-time="30" type="button">30s</button>
+        <button class="timer-preset-btn" data-time="60" type="button">60s</button>
+        <button class="btn secondary small" id="timer-toggle-btn" type="button">▶ Start timer</button>
+        <button class="btn secondary small" id="timer-reset-btn" type="button">↺ Reset</button>
+      </div>
+    </div>
+    <div class="timer-progress-wrap" id="timer-progress-wrap" hidden>
+      <div class="timer-progress-fill" id="timer-progress-fill"></div>
+    </div>
+
+    <!-- Only this canvas is themed. Everything above it (counter, timer, progress) and the controls below are app chrome. -->
+    <div class="slide-canvas" id="slide-canvas" data-slide-theme="{{ presentation.slide_theme }}"{% if presentation.canvas_style %} style="{{ presentation.canvas_style }}"{% endif %}{% if presentation.background_url %} data-bg{% endif %}{% if presentation.rtl %} dir="rtl"{% endif %}>
+    {% if presentation.brand_logo_url %}<img class="slide-brand-logo" src="{{ presentation.brand_logo_url }}" alt="">{% endif %}
+    <h1 id="question">Loading…</h1>
+
+    <!-- Slide Image Banner if present -->
+    <div id="slide-image-banner-wrap" class="slide-image-banner-wrap" style="text-align:center;margin:12px auto;display:none;">
+      <img id="slide-image-banner" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Question Banner" style="max-height:220px;border-radius:12px;border:1px solid var(--border);box-shadow:0 8px 20px rgba(0,0,0,0.25);display:inline-block;">
+    </div>
+
+    <div id="results-stage">
+      <div id="view-chart" class="chart-wrap"><canvas id="chart" role="img" aria-label="Live audience response chart"></canvas></div>
+      <p id="scale-avg" class="scale-avg" hidden></p>
+      <p id="quiz-note" class="quiz-note" hidden>✓ The correct answer is highlighted in green.</p>
+      <p id="quiz-explain" class="explain-box" hidden></p>
+      <div id="view-cloud" class="cloud" hidden></div>
+      <div id="view-entries" class="entries" hidden></div>
+      <div id="view-qa" class="qa-stage" hidden></div>
+      <div id="view-content" class="content-stage" hidden></div>
+      <div id="view-pin" class="pin-stage" style="position:relative;display:inline-block;margin:0 auto;display:none;">
+        <img id="pin-base-image" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Pin target" style="max-width:100%;max-height:480px;border-radius:12px;border:1px solid var(--border);display:block;">
+        <div id="pin-overlay-dots" style="position:absolute;inset:0;pointer-events:none;"></div>
+      </div>
+      <p id="hidden-note" class="muted small-text" hidden></p>
+    </div>
+    </div><!-- /slide-canvas -->
+  </section>
+
+  <div class="presenter-lower">
+    <section class="card notes-card" id="notes-card" hidden aria-labelledby="notes-card-title" data-motion="rise">
+      <span class="eyebrow" id="notes-card-title">PRESENTER NOTES · ONLY YOU SEE THIS</span>
+      <p id="notes-text"></p>
+    </section>
+    <section class="card leaderboard-card" id="leaderboard-card" hidden data-motion="rise">
+      <div class="section-heading"><div><span class="eyebrow" id="lb-eyebrow">QUIZ</span><h2 id="lb-title">Leaderboard</h2></div><span class="podium-mark" aria-hidden="true">♛</span></div>
+      <ol id="leaderboard" class="leaderboard"></ol>
+    </section>
+
+    {% if ai_enabled %}
+      <section class="card ai-card" id="ai-card" data-motion="rise">
+        <div class="ai-card-heading"><span class="ai-icon" aria-hidden="true">✦</span><div><span class="eyebrow">PRESENTER TOOLS</span><h2>AI insights</h2></div></div>
+        <div class="ai-actions">
+          <button class="btn secondary small" id="ai-group" hidden>Group answers</button>
+          <button class="btn secondary small" id="ai-summary">Summarize this question</button>
+          <button class="btn secondary small" id="ai-summary-all">Summarize everything</button>
+        </div>
+        <p id="ai-output" class="ai-output muted" aria-live="polite"></p>
+      </section>
+    {% endif %}
+  </div>
+
+  <nav class="controls presenter-control-dock" aria-label="Presentation controls" data-motion="rise">
+    <button class="btn secondary" id="prev" type="button"><span aria-hidden="true">←</span> Previous</button>
+    <button class="btn secondary" id="toggle-results" type="button">Hide results</button>
+    <button class="btn lock-button" id="toggle" type="button">Lock voting</button>
+    <button class="btn" id="next" type="button">Next <span aria-hidden="true">→</span></button>
+  </nav>
+</div>
+
+<div class="toast-notice" id="toast-notice" role="status" aria-live="polite">Copied to clipboard!</div>
+
+<!-- Ready screen (before starting), session-ended screen, and the join panel opened from the pill -->
+<div class="ready-overlay" id="ready-overlay" role="dialog" aria-modal="true" aria-labelledby="ready-title" data-mode="lobby" hidden>
+  <div class="ready-card">
+    <button class="modal-close-btn ready-close" type="button" id="ready-close" aria-label="Close">✕</button>
+    <span class="eyebrow" id="ready-eyebrow">READY TO PRESENT</span>
+    <h2 id="ready-title">{{ presentation.title }}</h2>
+    <p class="muted ready-lead" id="ready-lead">Your audience can join now and will wait until you press Start.</p>
+    <div class="ready-join">
+      <div class="join-instructions">
+        <p>Scan the QR code or go to <strong>{{ request.get_host }}</strong></p>
+        <div class="big-code" aria-label="Join code {{ presentation.display_code }}">{{ presentation.display_code }}</div>
+        <span class="join-hint">No account needed · takes seconds</span>
+        <div class="ready-link-row">
+          <input type="text" id="ready-link" class="share-link-input" readonly aria-label="Join link" value="">
+          <button class="btn secondary small" type="button" id="ready-copy">Copy link</button>
+        </div>
+      </div>
+      <div class="qr-wrap"><img class="qr" src="{% url 'qr' presentation.pk %}" alt="Scan to join this presentation"></div>
+    </div>
+    <ol class="leaderboard ready-podium" id="ready-podium" aria-label="Quiz winners" hidden></ol>
+    <p class="ready-presence" aria-live="polite"><span class="presence-dot"></span><strong id="ready-presence">0</strong> <span id="ready-presence-label">joined</span></p>
+    <div class="ready-actions">
+      <button class="btn btn-gold ready-start" type="button" id="ready-start" data-when="lobby"><span aria-hidden="true">▶</span> Start presentation</button>
+      <a class="btn" data-when="ended" href="{% url 'presentation_report' presentation.pk %}">View results</a>
+      <button class="btn secondary" type="button" id="ready-archive" data-when="ended">Save this run</button>
+      <button class="btn secondary" type="button" id="ready-again" data-when="ended">Run again</button>
+      <a class="btn secondary" data-when="lobby ended" href="{% url 'manage' presentation.pk %}">Back to editor</a>
+    </div>
+  </div>
+</div>
+
+<!-- End Presentation Modal -->
+<div class="modal-overlay" id="end-session-modal" hidden>
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>Conclude Live Session?</h3>
+      <button class="modal-close-btn" type="button" id="end-modal-close-btn" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin-bottom:12px;color:var(--text);">This will transition all participant devices to the final thank-you & leaderboard screen and close active responses.</p>
+      <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:20px;">
+        <button class="btn secondary" type="button" id="end-modal-cancel-btn">Keep presenting</button>
+        <button class="btn danger-btn" type="button" id="end-modal-confirm-btn">Conclude session</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Smartphone Remote Controller Modal -->
+<div class="modal-overlay" id="remote-modal" hidden>
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>📱 Smartphone Remote Controller</h3>
+      <button class="modal-close-btn" type="button" id="remote-close-btn" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body" style="text-align:center;">
+      <p class="muted" style="margin-top:0;">Scan with your smartphone camera to control slides, timer, and voting while walking around the stage.</p>
+      <div style="background:#ffffff;padding:12px;display:inline-block;border-radius:14px;margin:8px auto 14px;border:1px solid var(--border);">
+        <img id="modal-remote-qr" src="{% url 'presenter_remote_qr' presentation.pk %}?token={{ remote_token }}" alt="Scan for Smartphone Remote" style="width:190px;height:190px;display:block;">
+      </div>
+      <label class="form-label" style="text-align:left;">Remote Link</label>
+      <div class="share-link-row">
+        <input type="text" readonly aria-label="Remote control link" id="modal-remote-url" value="" class="share-url-input">
+        <button class="btn secondary small" type="button" id="modal-copy-remote-btn">Copy</button>
+      </div>
+      <div style="margin-top:12px;text-align:left;">
+        <a class="btn secondary small full-width" href="{% url 'presenter_remote' presentation.pk %}?token={{ remote_token }}" target="_blank">Open Remote in new tab ↗</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'polls/js/vendor/chart.umd.min.js' %}"></script>
+<script src="{% static 'polls/js/present.js' %}?v=4"></script>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "polls/base.html" %}
+{% block title %}Page not found · AgenticX Voice{% endblock %}
+{% block content %}
+<div class="card narrow" style="text-align:center;margin:60px auto;">
+  <span class="eyebrow">ERROR 404</span>
+  <h1>We couldn't find that page</h1>
+  <p class="muted">The link may be mistyped, or the presentation may have been removed.</p>
+  <p><a class="btn" href="{% url 'home' %}">Back to home</a></p>
+</div>
+{% endblock %}

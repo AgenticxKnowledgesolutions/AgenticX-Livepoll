@@ -1,0 +1,223 @@
+{% extends "polls/base.html" %}
+{% load static %}
+
+{% block title %}{{ presentation.title }} · Form{% endblock %}
+{% block body_class %}google-form-page{% endblock %}
+{% block main_class %}google-form-main-shell{% endblock %}
+
+{% block content %}
+<div class="google-form-wrapper">
+  <div class="google-form-container">
+
+    {% if is_closed %}
+    <!-- Closed Form Card -->
+    <div class="google-form-card google-form-header-card is-closed">
+      <div class="google-form-accent-stripe closed-stripe"></div>
+      <div class="google-form-card-body">
+        <div class="form-closed-badge">Responses Closed</div>
+        <h1 class="google-form-title">{{ presentation.title }}</h1>
+        <p class="google-form-desc">This form is currently closed and no longer accepting new responses.</p>
+        <div class="form-closed-hint">Try contacting the owner of the form if you think this is a mistake.</div>
+        <div style="margin-top:20px;">
+          <a class="btn secondary" href="{% url 'home' %}">← Back to AgenticX Voice</a>
+        </div>
+      </div>
+    </div>
+
+    {% elif submitted_flag %}
+    <!-- Submission Confirmation Card (Google Forms Style) -->
+    <div class="google-form-card google-form-header-card success-card" data-motion="rise">
+      <div class="google-form-accent-stripe success-stripe"></div>
+      <div class="google-form-card-body">
+        <div class="form-success-icon" aria-hidden="true">✓</div>
+        <h1 class="google-form-title">{{ presentation.title }}</h1>
+        <p class="google-form-desc" style="font-size:1.1rem;color:#14213D;font-weight:600;margin-top:8px;">
+          Your response has been recorded.
+        </p>
+        <div class="form-success-actions">
+          <a class="form-link-btn" href="{% url 'form_view' presentation.join_code %}?submit_another=1">Submit another
+            response</a>
+          <span class="muted-dot">·</span>
+          <a class="form-link-btn secondary" href="{% url 'home' %}">AgenticX Voice Home</a>
+        </div>
+      </div>
+    </div>
+
+    {% else %}
+    <!-- Active self-paced form -->
+    <form method="post" action="{% url 'form_submit' presentation.join_code %}" id="google-live-form" novalidate
+      data-motion="rise">
+      {% csrf_token %}
+      {% if request.GET.submit_another == '1' %}
+      <input type="hidden" name="submit_another" value="1">
+      {% endif %}
+      <!-- Honeypot: real people never see or fill this -->
+      <div style="position:absolute;left:-9999px;" aria-hidden="true">
+        <label for="website-field">Leave this field empty</label>
+        <input type="text" id="website-field" name="website" tabindex="-1" autocomplete="off">
+      </div>
+
+      <!-- Header Card -->
+      <div class="google-form-card google-form-header-card">
+        <div class="google-form-accent-stripe"></div>
+        <div class="google-form-card-body">
+          <div class="form-header-badge">FORM</div>
+          <h1 class="google-form-title">{{ presentation.title }}</h1>
+          {% if presentation.form_description %}
+          <p class="google-form-desc">{{ presentation.form_description|linebreaksbr }}</p>
+          {% else %}
+          <p class="google-form-desc">Please complete the questions below.</p>
+          {% endif %}
+          <div class="form-meta-row">
+            <span class="required-notice"><span class="required-asterisk">*</span> Indicates required question</span>
+          </div>
+        </div>
+      </div>
+
+      {% if form_error %}
+      <div class="form-error-banner" role="alert" id="form-error-banner">{{ form_error }}</div>
+      {% endif %}
+
+      <!-- Optional Name / Nickname Card -->
+      <div class="google-form-card">
+        <div class="google-form-card-body">
+          <label class="form-question-label" for="respondent-name">
+            Your name <span class="optional-label">(Optional)</span>
+          </label>
+          <p class="form-question-hint">Shown to the form owner next to your answers.</p>
+          <input type="text" id="respondent-name" name="nickname" class="form-input-text" maxlength="24"
+            value="{% if posted_nickname %}{{ posted_nickname }}{% elif participant %}{{ participant.nickname }}{% endif %}"
+            placeholder="Your name" autocomplete="name">
+        </div>
+      </div>
+
+      <!-- Question Cards -->
+      {% for s in slides %}
+      {% if s.type != 'content' and s.type != 'pin' %}
+      <div class="google-form-card question-card-item{% if s.form_error %} has-error{% endif %}" id="card-q-{{ s.id }}">
+        <div class="google-form-card-body">
+          <div class="form-question-header">
+            <h2 class="form-question-title" id="q-title-{{ s.id }}">
+              <span class="form-question-num">{{ forloop.counter }}.</span> {{ s.question }}
+              {% if s.required %}<span class="required-asterisk" aria-hidden="true">*</span><span class="sr-only"> (required)</span>{% endif %}
+            </h2>
+          </div>
+
+          {% if s.effective_image_url %}
+          <div class="form-image-wrap">
+            <img src="{{ s.effective_image_url }}" alt="Question illustration" class="form-question-img">
+          </div>
+          {% endif %}
+
+          {% if s.type == 'poll' or s.type == 'quiz' or s.type == 'truefalse' %}
+          <div class="form-choice-group" role="radiogroup" aria-labelledby="q-title-{{ s.id }}">
+            {% for opt in s.options.all %}
+            <label class="form-radio-row">
+              <input type="radio" name="question_{{ s.id }}" value="{{ opt.id }}" class="form-radio-input"{% if opt.id|stringformat:"s" == s.posted_value %} checked{% endif %}>
+              <span class="form-radio-custom" aria-hidden="true"></span>
+              <span class="form-choice-text">{{ opt.text }}</span>
+            </label>
+            {% endfor %}
+          </div>
+
+          {% elif s.type == 'dropdown' %}
+          <div class="form-text-block">
+            <select name="question_{{ s.id }}" class="form-input-text" aria-labelledby="q-title-{{ s.id }}">
+              <option value="">Choose…</option>
+              {% for opt in s.options.all %}
+              <option value="{{ opt.id }}"{% if opt.id|stringformat:"s" == s.posted_value %} selected{% endif %}>{{ opt.text }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          {% elif s.type == 'checkboxes' %}
+          <div class="form-choice-group" role="group" aria-labelledby="q-title-{{ s.id }}">
+            {% for opt in s.options.all %}
+            <label class="form-radio-row">
+              <input type="checkbox" name="question_{{ s.id }}" value="{{ opt.id }}" class="form-checkbox-input"{% if opt.id|stringformat:"s" in s.posted_list %} checked{% endif %}>
+              <span class="form-choice-text">{{ opt.text }}</span>
+            </label>
+            {% endfor %}
+          </div>
+
+          {% elif s.type == 'scale' %}
+          <div class="form-scale-block">
+            <div class="form-scale-labels-top">
+              {% if s.scale_min_label %}<span>{{ s.scale_min_label }}</span>{% endif %}
+              {% if s.scale_max_label %}<span style="margin-left:auto;">{{ s.scale_max_label }}</span>{% endif %}
+            </div>
+            <div class="form-scale-row" role="radiogroup" aria-labelledby="q-title-{{ s.id }}">
+              <div class="form-scale-options">
+                {% for n in s.scale_range %}
+                <label class="scale-choice-item">
+                  <input type="radio" name="question_{{ s.id }}" value="{{ n }}" class="scale-radio"{% if n|stringformat:"s" == s.posted_value %} checked{% endif %}>
+                  <span class="scale-bubble">{{ n }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+
+          {% elif s.type == 'email' %}
+          <div class="form-text-block">
+            <input type="email" name="question_{{ s.id }}" class="form-input-text" maxlength="254" autocomplete="email"
+              placeholder="name@example.com" value="{{ s.posted_value }}" aria-labelledby="q-title-{{ s.id }}">
+          </div>
+
+          {% elif s.type == 'phone' %}
+          <div class="form-text-block">
+            <input type="tel" name="question_{{ s.id }}" class="form-input-text" maxlength="20" autocomplete="tel"
+              placeholder="+1 555 123 4567" value="{{ s.posted_value }}" aria-labelledby="q-title-{{ s.id }}">
+          </div>
+
+          {% elif s.type == 'date' %}
+          <div class="form-text-block">
+            <input type="date" name="question_{{ s.id }}" class="form-input-text" min="1900-01-01" max="2100-12-31"
+              value="{{ s.posted_value }}" aria-labelledby="q-title-{{ s.id }}">
+          </div>
+
+          {% elif s.type == 'paragraph' %}
+          <div class="form-text-block">
+            <textarea name="question_{{ s.id }}" class="form-input-textarea" rows="4" maxlength="1000"
+              placeholder="Your answer" aria-labelledby="q-title-{{ s.id }}">{{ s.posted_value }}</textarea>
+          </div>
+
+          {% elif s.type == 'text' or s.type == 'wordcloud' or s.type == 'qa' %}
+          <div class="form-text-block">
+            <input type="text" name="question_{{ s.id }}" class="form-input-text" maxlength="300"
+              placeholder="Your answer" value="{{ s.posted_value }}" aria-labelledby="q-title-{{ s.id }}">
+          </div>
+
+          {% elif s.type == 'ranking' %}
+          <div class="form-text-block">
+            <p class="form-question-hint">List your top priorities in order:</p>
+            <input type="text" name="question_{{ s.id }}" class="form-input-text" maxlength="300"
+              placeholder="e.g. 1st: Speed, 2nd: Quality, 3rd: Cost" value="{{ s.posted_value }}">
+          </div>
+          {% endif %}
+
+          {% if s.form_error %}
+          <p class="form-field-error" role="alert">{{ s.form_error }}</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+      {% endfor %}
+
+      <!-- Bottom Action Bar Card -->
+      <div class="form-submit-card">
+        <div class="form-submit-actions">
+          <button type="submit" class="btn btn-form-submit" id="submit-form-btn">Submit →</button>
+          <a class="form-clear-btn" id="clear-form-btn" href="{% url 'form_view' presentation.join_code %}">Clear form</a>
+        </div>
+        <div class="form-footer-note">
+          Your answers are visible to the form owner. Never submit passwords through this form.
+        </div>
+      </div>
+
+    </form>
+    {% endif %}
+
+  </div>
+</div>
+{% endblock %}

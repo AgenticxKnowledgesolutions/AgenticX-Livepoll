@@ -1,0 +1,84 @@
+{% comment %}
+  Mini slide preview. Usage: {% include "polls/_slide_preview.html" with theme="modern_minimal" kind="mc" %}
+  kind: title | content | mc | scale | quiz | cloud | results | thanks
+  Static sample content only: it is a picture of the theme, not live data.
+{% endcomment %}
+<div class="sp-wrap"><div class="slide-canvas sp{% if kind == 'title' %} sp-hero sp-center{% elif kind == 'thanks' %} sp-thanks sp-center{% endif %}"
+     data-slide-theme="{{ theme }}" data-kind="{{ kind }}" role="img" aria-label="{{ kind }} slide preview">
+  {% if kind == "title" %}
+    <span class="sp-kicker">Quarterly review</span>
+    <h3 class="sp-title">Innovation for a Better Future</h3>
+    <p class="sp-sub">Live session · AgenticX Voice</p>
+    <span class="sp-badge">Join 4821 7390</span>
+
+  {% elif kind == "content" %}
+    <span class="sp-kicker">Agenda</span>
+    <h3 class="sp-title">What we will cover today</h3>
+    <ul class="sp-bullets">
+      <li>Wins and key numbers</li>
+      <li>Roadmap for next quarter</li>
+      <li>Open questions from the room</li>
+    </ul>
+
+  {% elif kind == "mc" %}
+    <span class="sp-kicker">Question 2 of 6</span>
+    <h3 class="sp-title">Which feature do you like most?</h3>
+    <div class="sp-body">
+      <div class="sp-opt"><span>Ease of use</span><i>42%</i></div>
+      <div class="sp-opt"><span>Real-time results</span><i>35%</i></div>
+      <div class="sp-opt"><span>Beautiful themes</span><i>23%</i></div>
+    </div>
+
+  {% elif kind == "scale" %}
+    <span class="sp-kicker">Rating</span>
+    <h3 class="sp-title">How was this session?</h3>
+    <div class="sp-body">
+      <div class="sp-scale"><b>1</b><b>2</b><b>3</b><b class="is-on">4</b><b>5</b></div>
+      <div class="sp-scale-labels"><span>Not great</span><span>Excellent</span></div>
+      <div class="sp-avg">Average 4.3</div>
+    </div>
+
+  {% elif kind == "quiz" %}
+    <span class="sp-kicker">Quiz · 100 pts</span>
+    <h3 class="sp-title">What is the capital of France?</h3>
+    <div class="sp-body">
+      <div class="sp-opt is-correct"><span>Paris</span><i>✓ Correct</i></div>
+      <div class="sp-opt is-wrong"><span>Rome</span><i>12%</i></div>
+      <div class="sp-opt is-wrong"><span>Madrid</span><i>5%</i></div>
+    </div>
+
+  {% elif kind == "cloud" %}
+    <span class="sp-kicker">Word cloud</span>
+    <h3 class="sp-title">One word for today?</h3>
+    <div class="sp-cloud">
+      <span style="font-size:6.4cqw;color:var(--c1)">Inspiring</span>
+      <span style="font-size:3.4cqw;color:var(--c2)">fast</span>
+      <span style="font-size:4.6cqw;color:var(--c3)">clear</span>
+      <span style="font-size:2.8cqw;color:var(--c4)">fun</span>
+      <span style="font-size:5cqw;color:var(--c2)">Useful</span>
+      <span style="font-size:3cqw;color:var(--c6)">smart</span>
+      <span style="font-size:3.8cqw;color:var(--c1)">bold</span>
+    </div>
+
+  {% elif kind == "results" %}
+    <span class="sp-kicker">Live results · 128 answers</span>
+    <h3 class="sp-title">How do you commute?</h3>
+    <div class="sp-bars" aria-hidden="true">
+      <span style="height:92%;background:var(--c1)"></span>
+      <span style="height:64%;background:var(--c2)"></span>
+      <span style="height:78%;background:var(--c3)"></span>
+      <span style="height:38%;background:var(--c4)"></span>
+      <span style="height:54%;background:var(--c5)"></span>
+    </div>
+
+  {% elif kind == "thanks" %}
+    <span class="sp-kicker">That is a wrap</span>
+    <h3 class="sp-title">Thank you!</h3>
+    <p class="sp-sub">Questions? Follow up with your presenter.</p>
+  {% endif %}
+
+  {% if kind != "title" and kind != "thanks" %}
+    <div class="sp-foot"><span>AgenticX Voice</span><span>4821 7390</span></div>
+  {% endif %}
+</div>
+</div>

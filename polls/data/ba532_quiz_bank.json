@@ -1,0 +1,100 @@
+{
+  "course": "MBA 532 Business Analytics",
+  "units": [
+    {
+      "title": "MBA 532 · Unit I: Understanding Data",
+      "blurb": "Data types, cleaning, preparation, information processing and sampling",
+      "questions": [
+        {"q": "Which is the correct order of the DIKW hierarchy?", "options": ["Data → Information → Knowledge → Wisdom", "Information → Data → Knowledge → Wisdom", "Data → Knowledge → Information → Wisdom", "Knowledge → Data → Information → Wisdom"], "answer": 0, "why": "Raw data becomes information when processed, knowledge when understood, and wisdom when applied to sound action."},
+        {"q": "Customer ratings recorded as Poor, Fair, Good, Excellent are measured on which scale?", "options": ["Nominal", "Ordinal", "Interval", "Ratio"], "answer": 1, "why": "The categories have a meaningful order but the gaps between them are not equal – that is an ordinal scale."},
+        {"q": "Which variable is measured on a ratio scale?", "options": ["Temperature in °C", "Payment mode (UPI/Card/Cash)", "Monthly sales in ₹", "Calendar year"], "answer": 2, "why": "Sales has equal intervals AND a true zero (₹0 means no sales), so ratios like 'twice as much' make sense."},
+        {"q": "Customer complaint call recordings are an example of…", "options": ["Structured data", "Semi-structured data", "Unstructured data", "Metadata"], "answer": 2, "why": "Audio has no predefined rows-and-columns format, so it is unstructured data."},
+        {"q": "A JSON message from a UPI app is best classified as…", "options": ["Structured", "Semi-structured", "Unstructured", "Secondary"], "answer": 1, "why": "JSON uses keys/tags with a flexible schema – the classic semi-structured format."},
+        {"q": "Six store sales: 12, 15, –, 14, 40, 13. Which value best replaces the missing one?", "options": ["18.8 (mean)", "14 (median)", "40 (max)", "0"], "answer": 1, "why": "The outlier 40 pulls the mean up to 18.8; the median (14) is robust to outliers, so it is the better choice."},
+        {"q": "Using the IQR rule with Q1 = 12.5 and Q3 = 17, the upper fence is…", "options": ["21.5", "23.75", "25.25", "29.5"], "answer": 1, "why": "IQR = 4.5. Upper fence = Q3 + 1.5 × IQR = 17 + 6.75 = 23.75."},
+        {"q": "Selecting every 20th customer after a random start is called…", "options": ["Simple random sampling", "Cluster sampling", "Systematic sampling", "Quota sampling"], "answer": 2, "why": "Systematic sampling picks every k-th unit, where k = N/n."},
+        {"q": "A college has 600 BBA, 300 MBA and 100 PhD students. In a proportional stratified sample of 100, how many MBA students?", "options": ["10", "30", "33", "60"], "answer": 1, "why": "100 × 300/1,000 = 30 MBA students."},
+        {"q": "Which of these is a NON-probability sampling method?", "options": ["Stratified", "Cluster", "Snowball", "Systematic"], "answer": 2, "why": "In snowball sampling respondents refer others – units do not have a known chance of selection."},
+        {"q": "Converting 'Kerala', 'KL' and 'kerala' into one standard code fixes which data quality issue?", "options": ["Missing values", "Inconsistent formats", "Outliers", "Duplicates"], "answer": 1, "why": "Different spellings of the same value are an inconsistency; standardising codes solves it."},
+        {"q": "Transaction Processing Systems (TPS) mainly support which management level?", "options": ["Top / strategic", "Middle / tactical", "Operational", "Board of directors"], "answer": 2, "why": "TPS handle routine, structured, detailed operational transactions."}
+      ]
+    },
+    {
+      "title": "MBA 532 · Unit II: Online Storage & Data Warehousing",
+      "blurb": "OLTP/OLAP, cloud computing, warehouse design, schemas and ETL",
+      "questions": [
+        {"q": "An ATM cash withdrawal is processed by which kind of system?", "options": ["OLAP", "OLTP", "Data mart", "Data lake"], "answer": 1, "why": "OLTP handles short, real-time transactions that run day-to-day operations."},
+        {"q": "Moving from yearly sales to quarterly and then monthly sales is called…", "options": ["Roll-up", "Slice", "Drill-down", "Pivot"], "answer": 2, "why": "Drill-down moves from summary to more detailed levels."},
+        {"q": "Gmail and Microsoft 365 are examples of…", "options": ["IaaS", "PaaS", "SaaS", "DaaS"], "answer": 2, "why": "They are complete, ready-to-use applications delivered over the internet – Software as a Service."},
+        {"q": "Amazon EC2, which provides virtual servers, is an example of…", "options": ["IaaS", "PaaS", "SaaS", "On-premise"], "answer": 0, "why": "Infrastructure as a Service provides virtual machines, storage and networking."},
+        {"q": "Which is NOT one of Inmon's four features of a data warehouse?", "options": ["Subject-oriented", "Time-variant", "Volatile", "Integrated"], "answer": 2, "why": "A warehouse is NON-volatile – data is loaded and read, not routinely updated or deleted."},
+        {"q": "'Data about data' stored in a warehouse is called…", "options": ["Metadata", "Fact data", "Big Data", "Raw data"], "answer": 0, "why": "Metadata describes definitions, sources, mappings and refresh schedules."},
+        {"q": "In a star schema, numeric measures such as sales amount are stored in the…", "options": ["Dimension table", "Fact table", "Metadata repository", "Staging area"], "answer": 1, "why": "The central fact table holds measures plus foreign keys to the dimension tables."},
+        {"q": "A schema in which dimension tables are normalised into sub-dimensions is a…", "options": ["Star schema", "Snowflake schema", "Galaxy schema", "Flat schema"], "answer": 1, "why": "Normalising dimensions (Product → Category → Department) creates the snowflake shape."},
+        {"q": "Which parallel architecture gives each node its own CPU, memory and disk?", "options": ["Shared memory", "Shared disk", "Shared nothing (MPP)", "Single server"], "answer": 2, "why": "Shared-nothing / MPP is the most scalable – used by Teradata and Redshift."},
+        {"q": "What does ETL stand for?", "options": ["Evaluate, Test, Launch", "Extract, Transform, Load", "Enter, Tabulate, List", "Export, Transfer, Link"], "answer": 1, "why": "ETL extracts data from sources, cleans and transforms it, and loads it into the warehouse."},
+        {"q": "Building departmental data marts first and integrating them later is the…", "options": ["Inmon top-down approach", "Kimball bottom-up approach", "Hybrid cloud approach", "OLTP approach"], "answer": 1, "why": "Kimball's bottom-up approach builds data marts first, linked by conformed dimensions."},
+        {"q": "A cloud dedicated to a single organisation is a…", "options": ["Public cloud", "Private cloud", "Community cloud", "Hybrid cloud"], "answer": 1, "why": "A private cloud is used exclusively by one organisation."}
+      ]
+    },
+    {
+      "title": "MBA 532 · Unit III: Big Data Analytics",
+      "blurb": "The Vs, business applications, Hadoop and MapReduce",
+      "questions": [
+        {"q": "Which 'V' of Big Data refers to the trustworthiness and accuracy of data?", "options": ["Volume", "Velocity", "Veracity", "Variety"], "answer": 2, "why": "Veracity deals with uncertainty, noise, bots and fake data."},
+        {"q": "Live UPI transactions arriving every second best illustrate…", "options": ["Volume", "Velocity", "Variety", "Value"], "answer": 1, "why": "Velocity is the speed at which data is generated and must be processed."},
+        {"q": "'Customers who bought this also bought…' is typically produced by…", "options": ["Collaborative filtering", "Linear regression", "ETL", "Data warehousing"], "answer": 0, "why": "Collaborative filtering uses the behaviour of similar users or items."},
+        {"q": "The difficulty of recommending to a brand-new user with no history is called…", "options": ["Overfitting", "Cold-start problem", "Data skew", "Churn"], "answer": 1, "why": "With no past behaviour, collaborative filtering has nothing to compare – the cold-start problem."},
+        {"q": "1,000 bills: 200 bread, 150 butter, 100 both. What is the confidence of bread → butter?", "options": ["10%", "15%", "50%", "66.7%"], "answer": 2, "why": "Confidence = bills with both ÷ bills with bread = 100/200 = 50%."},
+        {"q": "For the same data, the lift of bread → butter is about…", "options": ["0.5", "1.0", "3.33", "10"], "answer": 2, "why": "Lift = 0.50 ÷ P(butter) 0.15 = 3.33 – a strong positive association."},
+        {"q": "An ad shown 20,000 times gets 400 clicks. The click-through rate is…", "options": ["0.2%", "2%", "5%", "20%"], "answer": 1, "why": "CTR = clicks ÷ impressions = 400/20,000 = 2%."},
+        {"q": "RFM analysis in customer analytics stands for…", "options": ["Revenue, Frequency, Margin", "Recency, Frequency, Monetary", "Retention, Feedback, Marketing", "Rate, Frequency, Market"], "answer": 1, "why": "RFM scores customers on how recently, how often and how much they buy."},
+        {"q": "Detecting cash deposits structured just below reporting limits is an example of…", "options": ["Operational analytics", "Compliance (AML) analytics", "Digital advertising", "Recommender systems"], "answer": 1, "why": "Anti-Money Laundering monitoring is a core compliance-analytics use case."},
+        {"q": "In HDFS, which node stores the file-system metadata?", "options": ["DataNode", "NameNode", "NodeManager", "Reducer"], "answer": 1, "why": "The NameNode (master) holds metadata; DataNodes store the actual blocks."},
+        {"q": "What is the default replication factor of a block in HDFS?", "options": ["1", "2", "3", "5"], "answer": 2, "why": "Each block is stored 3 times across nodes for fault tolerance."},
+        {"q": "What is the correct MapReduce flow?", "options": ["Reduce → Map → Shuffle", "Map → Shuffle & Sort → Reduce", "Shuffle → Map → Reduce", "Map → Reduce → Shuffle"], "answer": 1, "why": "Mappers emit key–value pairs, the framework shuffles and sorts by key, then reducers aggregate."},
+        {"q": "Map output (Kochi,500) (Kollam,300) (Kochi,200). What does the reducer output for Kochi?", "options": ["500", "200", "700", "2"], "answer": 2, "why": "After shuffle Kochi → [500, 200]; the reducer sums them to 700."},
+        {"q": "Which Hadoop component manages cluster resources and schedules jobs?", "options": ["HDFS", "Hive", "YARN", "Sqoop"], "answer": 2, "why": "YARN – Yet Another Resource Negotiator."}
+      ]
+    },
+    {
+      "title": "MBA 532 · Unit IV: Machine Learning",
+      "blurb": "Learning paradigms, algorithms, evaluation, data and knowledge management",
+      "questions": [
+        {"q": "Training a model on past loans labelled 'Defaulted' or 'Repaid' is…", "options": ["Supervised learning", "Unsupervised learning", "Reinforcement learning", "Data warehousing"], "answer": 0, "why": "The data carries the correct answer (label), so it is supervised learning – a classification task."},
+        {"q": "Grouping customers into segments with no predefined labels is…", "options": ["Classification", "Regression", "Clustering", "Reinforcement"], "answer": 2, "why": "Clustering (e.g. k-means) is unsupervised – it discovers groups on its own."},
+        {"q": "An agent that adjusts prices and is rewarded with profit is using…", "options": ["Supervised learning", "Reinforcement learning", "Semi-supervised learning", "PCA"], "answer": 1, "why": "Reinforcement learning learns a policy by trial, error and rewards."},
+        {"q": "Only 2,000 of 1,00,000 X-ray images are labelled. Which paradigm suits best?", "options": ["Supervised", "Unsupervised", "Semi-supervised", "Reinforcement"], "answer": 2, "why": "Semi-supervised learning combines a few labels with lots of unlabelled data."},
+        {"q": "Predicting next month's sales value in ₹ is a…", "options": ["Classification task", "Regression task", "Clustering task", "Association task"], "answer": 1, "why": "The output is a continuous number, so it is regression."},
+        {"q": "A model that memorises training data and performs poorly on new data is…", "options": ["Underfitting", "Overfitting", "Well-generalised", "Normalised"], "answer": 1, "why": "Overfitting captures noise in training data and fails to generalise."},
+        {"q": "Which algorithm is best known for market basket analysis?", "options": ["k-Means", "Apriori", "Linear regression", "SVM"], "answer": 1, "why": "Apriori finds frequent itemsets and association rules."},
+        {"q": "TP = 40, FP = 20. What is precision?", "options": ["50%", "66.7%", "80%", "97%"], "answer": 1, "why": "Precision = TP ÷ (TP + FP) = 40/60 = 66.7%."},
+        {"q": "TP = 40, FN = 10. What is recall?", "options": ["66.7%", "72.7%", "80%", "90%"], "answer": 2, "why": "Recall = TP ÷ (TP + FN) = 40/50 = 80%."},
+        {"q": "Why is accuracy alone misleading for fraud detection?", "options": ["Fraud data is always missing", "Fraud is rare, so predicting 'no fraud' always still scores high", "Accuracy cannot be calculated", "Fraud models use regression"], "answer": 1, "why": "With 5% fraud, a model that never flags fraud is still 95% 'accurate' – yet useless."},
+        {"q": "A sales manager's intuition about customers is an example of…", "options": ["Explicit knowledge", "Tacit knowledge", "Metadata", "Structured data"], "answer": 1, "why": "Tacit knowledge is personal and experience-based, hard to write down."},
+        {"q": "In the SECI model, writing down best practices from experience is…", "options": ["Socialisation", "Externalisation", "Combination", "Internalisation"], "answer": 1, "why": "Externalisation converts tacit knowledge into explicit knowledge."},
+        {"q": "Spam filtering commonly uses which probabilistic algorithm?", "options": ["Naïve Bayes", "k-Means", "Q-learning", "PCA"], "answer": 0, "why": "Naïve Bayes applies Bayes' theorem to word frequencies – a classic spam filter."}
+      ]
+    },
+    {
+      "title": "MBA 532 · Unit V: Data Analysis",
+      "blurb": "R, Python, SPSS, AMOS, Excel, types of analysis, EDA, regression, factor & inferential analysis",
+      "questions": [
+        {"q": "Which tool is mainly used for Structural Equation Modelling and CFA?", "options": ["MS-Excel", "AMOS", "R Markdown", "Power Query"], "answer": 1, "why": "IBM SPSS AMOS uses path diagrams for SEM and confirmatory factor analysis."},
+        {"q": "pandas and scikit-learn are libraries of…", "options": ["R", "Python", "SPSS", "Excel"], "answer": 1, "why": "pandas handles data frames and scikit-learn provides machine-learning models in Python."},
+        {"q": "'Why did sales fall in the North region?' is which type of analysis?", "options": ["Descriptive", "Diagnostic", "Predictive", "Prescriptive"], "answer": 1, "why": "Diagnostic analysis looks for causes – why something happened."},
+        {"q": "'Offer a retention discount to high-risk customers' is…", "options": ["Descriptive", "Diagnostic", "Predictive", "Prescriptive"], "answer": 3, "why": "Prescriptive analytics recommends what action to take."},
+        {"q": "Café sales: 20, 22, 25, 25, 28, 30, 60. What is the median?", "options": ["25", "28", "30", "60"], "answer": 0, "why": "Sorted, the middle (4th) value is 25."},
+        {"q": "For the same data, mean (30) > median (25). The distribution is…", "options": ["Symmetric", "Negatively skewed", "Positively skewed", "Uniform"], "answer": 2, "why": "The high outlier (60) drags the mean up – a right / positive skew."},
+        {"q": "In Sales = 0.7 + 2.1 × AdSpend, what does 2.1 mean?", "options": ["Sales when ad spend is zero", "Each extra ₹1 lakh of ads goes with ₹2.1 lakh more sales", "The R² value", "The error term"], "answer": 1, "why": "The slope b is the change in Y for a one-unit change in X."},
+        {"q": "Using Sales = 0.7 + 2.1 × AdSpend, forecast sales for ₹6 lakh ad spend.", "options": ["₹12.6 lakh", "₹13.3 lakh", "₹8.1 lakh", "₹6.7 lakh"], "answer": 1, "why": "0.7 + 2.1 × 6 = 0.7 + 12.6 = ₹13.3 lakh."},
+        {"q": "R² in regression tells us…", "options": ["The slope", "The proportion of variation in Y explained by the model", "The p-value", "The sample size"], "answer": 1, "why": "R² ranges from 0 to 1 – the share of variance in the dependent variable explained."},
+        {"q": "In factor analysis, factors are usually retained when their eigenvalue is…", "options": ["Below 0", "Greater than 1", "Exactly 0.5", "Greater than 10"], "answer": 1, "why": "The Kaiser criterion keeps factors with eigenvalue > 1."},
+        {"q": "A KMO value of 0.82 indicates…", "options": ["Data unsuitable for factor analysis", "Good sampling adequacy for factor analysis", "Perfect correlation", "A significant t-test"], "answer": 1, "why": "KMO above 0.6 is acceptable; 0.82 is good."},
+        {"q": "If p-value = 0.03 and α = 0.05, you should…", "options": ["Accept H₁ without testing", "Reject H₀", "Fail to reject H₀", "Increase the sample"], "answer": 1, "why": "Since p < α, the result is significant – reject the null hypothesis."},
+        {"q": "To compare mean satisfaction across FOUR branches, use…", "options": ["Chi-square", "Paired t-test", "ANOVA", "Correlation"], "answer": 2, "why": "ANOVA (F-test) compares means of three or more groups."},
+        {"q": "Rejecting a TRUE null hypothesis is a…", "options": ["Type I error", "Type II error", "Sampling frame", "Standard error"], "answer": 0, "why": "Type I error (α) = false alarm – rejecting H₀ when it is actually true."}
+      ]
+    }
+  ]
+}

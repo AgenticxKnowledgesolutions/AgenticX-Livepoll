@@ -1,0 +1,780 @@
+{% extends "polls/base.html" %}
+{% block title %}{{ presentation.title }} · AgenticX Voice{% endblock %}
+{% block content %}
+<div class="editor-page">
+{% include "polls/_presentation_tabs.html" %}
+<header class="editor-heading editor-hero" data-motion="rise">
+  <div class="editor-title">
+    <a class="back-link" href="{% url 'presentations_list' %}">← My presentations</a>
+    <h1>{{ presentation.title }}</h1>
+    <p class="muted">Build your session, then share <strong class="inline-code">{{ presentation.display_code }}</strong> with your audience.</p>
+  </div>
+  <nav class="editor-actions" aria-label="Presentation actions">
+    <button class="btn secondary" type="button" id="open-share-modal-btn"><span aria-hidden="true">↗</span> Share</button>
+    <details class="more-menu export-menu">
+      <summary class="btn secondary" aria-label="Export options">⇩ Export</summary>
+      <div class="more-menu-list" role="menu">
+        <a href="{% url 'export_pptx' presentation.pk %}" id="export-pptx-btn" role="menuitem">PowerPoint (.pptx)</a>
+        <a href="{% url 'export_csv' presentation.pk %}" role="menuitem">Spreadsheet (.csv)</a>
+      </div>
+    </details>
+    {% if slides %}
+      <a class="btn btn-gold" href="{% url 'present' presentation.pk %}"><span aria-hidden="true">▶</span> Start presenting</a>
+    {% else %}
+      <span class="btn disabled" aria-disabled="true">Add a question to present</span>
+    {% endif %}
+  </nav>
+</header>
+
+
+
+<div class="editor-layout">
+  <section class="editor-main" aria-labelledby="questions-heading">
+    <header class="section-heading editor-section-heading">
+      <div>
+        <span class="eyebrow">YOUR FLOW</span>
+        <h2 id="questions-heading">Questions <span class="count-badge" id="slides-count-badge">{{ slides|length }}</span></h2>
+      </div>
+    </header>
+
+    <div id="slides-list" class="slides-list">
+      {% for slide in slides %}
+        <article class="card question-card" id="slide-card-{{ slide.pk }}" data-slide-id="{{ slide.pk }}" data-motion="rise">
+          <button class="drag-handle" type="button" aria-label="Drag to reorder (or use the arrow buttons)" title="Drag to reorder">⠿</button>
+          <div class="question-number">{{ forloop.counter|stringformat:"02d" }}</div>
+          <div class="slide-thumb slide-canvas" data-slide-theme="{{ presentation.slide_theme }}" data-type="{{ slide.type }}"{% if presentation.canvas_style %} style="{{ presentation.canvas_style }}"{% endif %}{% if presentation.background_url %} data-bg{% endif %} aria-hidden="true">
+            <span class="thumb-title">{{ slide.question|truncatechars:42 }}</span>
+            <span class="thumb-bars"><i></i><i></i><i></i></span>
+          </div>
+          <div class="question-content">
+            <div class="question-meta"><span class="badge type-{{ slide.type }}">{{ slide.get_type_display }}</span>{% if slide.notes %}<span class="badge notes-badge" title="Has presenter notes">📝 Notes</span>{% endif %}</div>
+            <h3 class="slide-question-title">{{ slide.question }}</h3>
+            {% if slide.effective_image_url %}
+              <div style="margin:6px 0;">
+                <img src="{{ slide.effective_image_url }}" alt="Slide Image" style="max-height:80px;border-radius:8px;border:1px solid var(--border);display:inline-block;">
+              </div>
+            {% endif %}
+            {% if slide.type == 'poll' or slide.type == 'quiz' or slide.type == 'ranking' or slide.type == 'points100' or slide.type == 'truefalse' or slide.type == 'content' %}
+              <ul class="question-options">
+                {% for option in slide.options.all %}
+                  <li>{{ option.text }}{% if option.is_correct %}<span class="badge ok">✓ Correct answer</span>{% endif %}</li>
+                {% endfor %}
+              </ul>
+            {% elif slide.type == 'scale' %}
+              <p class="muted question-summary">Scale {{ slide.scale_min }} to {{ slide.scale_max }}
+                {% if slide.scale_min_label or slide.scale_max_label %}<span>· {{ slide.scale_min_label }} to {{ slide.scale_max_label }}</span>{% endif %}</p>
+            {% elif slide.type == 'qa' %}
+              <p class="muted question-summary">Audience Q&A with live upvoting & moderation</p>
+            {% else %}
+              <p class="muted question-summary">Up to 3 answers per audience member</p>
+            {% endif %}
+          </div>
+          <div class="question-tools">
+            <button class="icon-button reorder-up-btn" type="button" data-slide-id="{{ slide.pk }}" title="Move question up" aria-label="Move question up" {% if forloop.first %}disabled{% endif %}>▲</button>
+            <button class="icon-button reorder-down-btn" type="button" data-slide-id="{{ slide.pk }}" title="Move question down" aria-label="Move question down" {% if forloop.last %}disabled{% endif %}>▼</button>
+            <button class="icon-button edit-slide-btn" type="button" data-slide-id="{{ slide.pk }}" title="Edit question" aria-label="Edit question">✎</button>
+            <form method="post" action="{% url 'slide_duplicate' slide.pk %}" style="display:inline;">
+              {% csrf_token %}
+              <button class="icon-button" type="submit" aria-label="Duplicate question" title="Duplicate question">⧉</button>
+            </form>
+            <form method="post" action="{% url 'slide_reset' slide.pk %}" onsubmit="return confirm('Clear all answers for this question?');" style="display:inline;">
+              {% csrf_token %}
+              <button class="icon-button" type="submit" aria-label="Reset answers" title="Reset answers">↻</button>
+            </form>
+            <form method="post" action="{% url 'slide_delete' slide.pk %}" class="js-delete-slide" style="display:inline;">
+              {% csrf_token %}
+              <button class="icon-button danger-icon" type="submit" aria-label="Delete question" title="Delete question">×</button>
+            </form>
+          </div>
+        </article>
+      {% empty %}
+        <div class="card empty-questions" data-motion="rise">
+          <span class="empty-question-icon" aria-hidden="true">✦</span>
+          <h3>Your audience is waiting for a question.</h3>
+          <p class="muted">Start with a quick poll, a scale, or an open-ended prompt.</p>
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if ai_enabled %}
+      <section class="card ai-generate-card" data-motion="rise">
+        <div class="ai-icon" aria-hidden="true">✦</div>
+        <div class="ai-generate-content">
+          <span class="eyebrow">A LITTLE HELP FROM AI</span>
+          <h3>Turn a topic into a conversation</h3>
+          <p class="muted">Draft thoughtful questions in seconds. You can review each one before presenting.</p>
+          <form method="post" action="{% url 'ai_generate' presentation.pk %}" class="ai-generate-form">
+            {% csrf_token %}
+            <label class="sr-only" for="topic">Topic</label>
+            <input type="text" id="topic" name="topic" maxlength="300" required placeholder="e.g. Customer feedback for a mobile app">
+            <div class="ai-form-bottom">
+              <label for="count">Questions</label>
+              <input type="number" id="count" name="count" min="1" max="8" value="5">
+              <button class="btn secondary" type="submit">Generate questions <span aria-hidden="true">↗</span></button>
+            </div>
+          </form>
+        </div>
+      </section>
+    {% endif %}
+  </section>
+
+  <aside class="editor-sidebar" aria-label="Presentation settings and question builder">
+    <details class="card settings-card" id="presentation-settings" data-motion="rise">
+      <summary>
+        <span class="settings-icon" aria-hidden="true">⚙</span>
+        <span><strong>Presentation settings</strong><small>Theme and audience limits</small></span>
+        <span class="summary-chevron" aria-hidden="true">⌄</span>
+      </summary>
+      <form method="post" action="{% url 'presentation_settings' presentation.pk %}" class="settings-form" enctype="multipart/form-data">
+        {% csrf_token %}
+        <p>{{ settings_form.title.label_tag }} {{ settings_form.title }} {{ settings_form.title.errors }}</p>
+        {% include "polls/_theme_picker.html" with selected=settings_form.theme.value field_name="theme" %}
+        <p>{{ settings_form.max_per_ip.label_tag }} {{ settings_form.max_per_ip }} <span class="helptext">{{ settings_form.max_per_ip.help_text }}</span></p>
+        <fieldset class="settings-group">
+          <legend>Branding</legend>
+          <p>{{ settings_form.brand_color.label_tag }} {{ settings_form.brand_color }} <span class="helptext">{{ settings_form.brand_color.help_text }}</span></p>
+          <p class="check-row">{{ settings_form.clear_brand }} <label for="{{ settings_form.clear_brand.id_for_label }}">{{ settings_form.clear_brand.label }}</label></p>
+          <p>{{ settings_form.brand_logo.label_tag }} {{ settings_form.brand_logo }}</p>
+          {% if presentation.brand_logo_url %}<p class="check-row">{{ settings_form.remove_logo }} <label for="{{ settings_form.remove_logo.id_for_label }}">{{ settings_form.remove_logo.label }}</label></p>{% endif %}
+          <p>{{ settings_form.background_image.label_tag }} {{ settings_form.background_image }}</p>
+          {% if presentation.background_url %}<p class="check-row">{{ settings_form.remove_background }} <label for="{{ settings_form.remove_background.id_for_label }}">{{ settings_form.remove_background.label }}</label></p>{% endif %}
+          <p class="check-row">{{ settings_form.rtl }} <label for="{{ settings_form.rtl.id_for_label }}">{{ settings_form.rtl.label }}</label></p>
+        </fieldset>
+        <fieldset class="settings-group">
+          <legend>Self-paced mode</legend>
+          <p class="check-row">{{ settings_form.self_paced }} <label for="{{ settings_form.self_paced.id_for_label }}">{{ settings_form.self_paced.label }}</label></p>
+          <p class="check-row">{{ settings_form.shuffle_options }} <label for="{{ settings_form.shuffle_options.id_for_label }}">{{ settings_form.shuffle_options.label }}</label></p>
+          <p>{{ settings_form.question_limit.label_tag }} {{ settings_form.question_limit }} <span class="helptext">{{ settings_form.question_limit.help_text }}</span></p>
+          {% if presentation.self_paced %}
+            <p class="small-text">Share this link: <a href="{% url 'self_paced' presentation.join_code %}" target="_blank" rel="noopener"><code class="inline-code">{{ request.scheme }}://{{ request.get_host }}{% url 'self_paced' presentation.join_code %}</code></a></p>
+          {% endif %}
+        </fieldset>
+        <button class="btn secondary full-width" type="submit">Save settings</button>
+      </form>
+    </details>
+
+    <!-- Add Question Form with Dynamic Multi-Option Inputs -->
+    <section class="card add-question-card" data-motion="rise">
+      <span class="eyebrow">BUILD YOUR FLOW</span>
+      <h2>Add a question</h2>
+      <p class="muted">Choose a format, then make it yours.</p>
+      <form method="post" id="slide-form" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <p>{{ form.type.label_tag }} {{ form.type }} {{ form.type.errors }}</p>
+        <p>{{ form.question.label_tag }} {{ form.question }} {{ form.question.errors }}</p>
+        <p class="muted small-text">{{ form.required }} <label for="{{ form.required.id_for_label }}">Required question (self-paced forms only)</label></p>
+        <div id="group-explanation" hidden>
+          <details class="notes-field"><summary>＋ Explanation shown with the correct answer</summary>
+            <p>{{ form.explanation }}</p>
+          </details>
+        </div>
+        <details class="notes-field"><summary>＋ Presenter notes (private)</summary>
+          <p>{{ form.notes }}</p>
+        </details>
+
+        <div id="group-image" style="background:rgba(8,126,139,0.06);border:1px dashed var(--border);border-radius:10px;padding:12px;margin:12px 0;">
+          <label class="form-label" style="display:block;font-weight:600;margin-bottom:6px;">Image (Diagram, Mockup, or Banner)</label>
+          <p style="margin:4px 0;">{{ form.image.label_tag }} {{ form.image }}</p>
+          <p style="margin:4px 0;">{{ form.image_url.label_tag }} {{ form.image_url }}</p>
+          <span class="helptext" style="font-size:0.75rem;color:var(--muted);">Optional for polls/quizzes. Required for "Pin on Image" questions.</span>
+        </div>
+
+        <!-- Dynamic Options Builder -->
+        <div id="group-options">
+          <label class="form-label" style="display:block;font-weight:600;margin-bottom:6px;">Answer Options</label>
+          <span class="quiz-hint-pill" id="quiz-correct-hint" style="display:none;">
+            ✓ Select the radio button next to the correct answer.
+          </span>
+          <div id="options-builder-list" class="options-builder-list">
+            <!-- Dynamic rows injected via JS -->
+          </div>
+          <button type="button" class="btn secondary small full-width" id="btn-add-option-row">＋ Add option</button>
+          <!-- Fallback hidden textarea -->
+          <textarea name="options" id="id_options" style="display:none;"></textarea>
+          {{ form.options.errors }}
+        </div>
+
+        <div id="group-scale" hidden>
+          <div class="scale-fields">
+            <p>{{ form.scale_min.label_tag }} {{ form.scale_min }} {{ form.scale_min.errors }}</p>
+            <p>{{ form.scale_max.label_tag }} {{ form.scale_max }} {{ form.scale_max.errors }}</p>
+          </div>
+          <p>{{ form.scale_min_label.label_tag }} {{ form.scale_min_label }}</p>
+          <p>{{ form.scale_max_label.label_tag }} {{ form.scale_max_label }}</p>
+        </div>
+
+        <button class="btn full-width" type="submit" style="margin-top:14px;"><span aria-hidden="true">＋</span> Add question</button>
+      </form>
+    </section>
+
+    <form method="post" action="{% url 'presentation_delete' presentation.pk %}"
+          onsubmit="return confirm('Delete this whole presentation?');" class="danger-zone">
+      {% csrf_token %}
+      <button class="text-danger" type="submit">Delete presentation</button>
+    </form>
+  </aside>
+</div>
+
+<!-- Edit Slide Modal -->
+<div class="modal-overlay" id="edit-slide-modal" hidden>
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>Edit Question</h3>
+      <button class="modal-close-btn" type="button" id="edit-modal-close-btn" aria-label="Close">✕</button>
+    </div>
+    <form method="post" id="edit-slide-form" action="" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="modal-body">
+        <input type="hidden" name="type" id="edit-slide-type" value="">
+        <p>
+          <label for="edit-slide-question" style="font-weight:600;display:block;margin-bottom:6px;">Question text</label>
+          <input type="text" id="edit-slide-question" name="question" class="full-width" style="min-height:42px;padding:0 12px;border:1px solid var(--border);border-radius:var(--radius-sm);width:100%;" required>
+        </p>
+
+        <p>
+          <label for="edit-notes" style="font-weight:600;display:block;margin-bottom:6px;">Presenter notes (private)</label>
+          <textarea id="edit-notes" name="notes" rows="3" maxlength="2000" style="width:100%;" placeholder="Only you see these, on the presenter screen and the phone remote."></textarea>
+        </p>
+        <p id="edit-group-explanation" hidden>
+          <label for="edit-explanation" style="font-weight:600;display:block;margin-bottom:6px;">Explanation (shown with the correct answer)</label>
+          <textarea id="edit-explanation" name="explanation" rows="2" maxlength="1000" style="width:100%;" placeholder="Why is this the right answer?"></textarea>
+        </p>
+        <p class="muted small-text"><input type="checkbox" id="edit-required" name="required"> <label for="edit-required">Required question (self-paced forms only)</label></p>
+
+        <div id="edit-group-options">
+          <label style="font-weight:600;display:block;margin:12px 0 6px;">Answer Options</label>
+          <span class="quiz-hint-pill" id="edit-quiz-hint" style="display:none;">
+            ✓ Select the radio button next to the correct answer.
+          </span>
+          <div id="edit-options-list" class="options-builder-list"></div>
+          <button type="button" class="btn secondary small full-width" id="edit-add-option-btn">＋ Add option</button>
+          <textarea name="options" id="edit-hidden-options" style="display:none;"></textarea>
+        </div>
+
+        <div id="edit-group-scale" hidden style="margin-top:12px;">
+          <div class="scale-fields" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <p>
+              <label for="edit-scale-min">From</label>
+              <input type="number" id="edit-scale-min" name="scale_min" min="0" max="9" value="1">
+            </p>
+            <p>
+              <label for="edit-scale-max">To</label>
+              <input type="number" id="edit-scale-max" name="scale_max" min="1" max="10" value="5">
+            </p>
+          </div>
+          <p>
+            <label for="edit-scale-min-label">Low label</label>
+            <input type="text" id="edit-scale-min-label" name="scale_min_label" placeholder="e.g. Not at all">
+          </p>
+          <p>
+            <label for="edit-scale-max-label">High label</label>
+            <input type="text" id="edit-scale-max-label" name="scale_max_label" placeholder="e.g. Very much">
+          </p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn secondary" type="button" id="edit-modal-cancel-btn">Cancel</button>
+        <button class="btn" type="submit">Save changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Share Modal -->
+<div class="modal-overlay" id="share-modal" hidden>
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>Share Presentation</h3>
+      <button class="modal-close-btn" type="button" id="share-close-btn" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="share-code-banner">
+        <span class="eyebrow">AUDIENCE JOIN CODE</span>
+        <div class="share-big-code" id="modal-share-code">{{ presentation.display_code }}</div>
+        <button class="btn secondary small" type="button" id="modal-copy-code-btn">Copy code</button>
+      </div>
+
+      <label class="form-label" style="font-weight:600;display:block;margin-bottom:6px;">Direct Link</label>
+      <div class="share-link-row">
+        <input type="text" id="modal-share-url" class="share-link-input" readonly value="">
+        <button class="btn secondary" type="button" id="modal-copy-url-btn">Copy link</button>
+      </div>
+
+      <div style="text-align:center;margin: 16px 0;">
+        <img id="modal-share-qr" src="{% url 'qr' presentation.pk %}" alt="Presentation QR Code" style="width:140px;height:140px;border-radius:12px;border:1px solid var(--border);padding:6px;background:#fff;">
+        <div>
+          <a class="btn secondary small" href="{% url 'qr' presentation.pk %}?download=1" download style="margin-top:8px;">Download QR (SVG)</a>
+        </div>
+      </div>
+
+      <button class="btn secondary full-width" id="share-device" type="button">Share…</button>
+    </div>
+  </div>
+</div>
+
+<!-- Global Toast -->
+<div class="toast-notice" id="toast-notice" role="status" aria-live="polite">Copied to clipboard!</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // -------------------------------------------------------------
+  // Dynamic Multi-Option Input Builder Helper
+  // -------------------------------------------------------------
+  function setupOptionBuilder(containerId, addBtnId, quizHintId, typeSelectEl, hiddenTextarea) {
+    const container = document.getElementById(containerId);
+    const addBtn = document.getElementById(addBtnId);
+    const quizHint = document.getElementById(quizHintId);
+
+    function isQuiz() {
+      const val = typeof typeSelectEl === "function" ? typeSelectEl() : typeSelectEl.value;
+      return val === "quiz";
+    }
+
+    function syncHiddenTextarea() {
+      if (!hiddenTextarea) return;
+      const rows = container.querySelectorAll(".option-builder-row");
+      const lines = [];
+      rows.forEach((row, i) => {
+        const textInput = row.querySelector(".option-text-input");
+        const radio = row.querySelector(".quiz-radio");
+        const txt = textInput.value.trim();
+        if (txt) {
+          const isCorrect = isQuiz() && radio && radio.checked;
+          lines.push((isCorrect ? "*" : "") + txt);
+        }
+      });
+      hiddenTextarea.value = lines.join("\n");
+    }
+
+    function renumber() {
+      const rows = container.querySelectorAll(".option-builder-row");
+      rows.forEach((row, idx) => {
+        const numSpan = row.querySelector(".option-row-number");
+        const radio = row.querySelector(".quiz-radio");
+        const textInput = row.querySelector(".option-text-input");
+        const removeBtn = row.querySelector(".btn-remove-row");
+        if (numSpan) numSpan.textContent = idx + 1;
+        if (radio) radio.value = idx;
+        if (textInput && !textInput.placeholder.includes("Option")) {
+          textInput.placeholder = "Option " + (idx + 1);
+        }
+        if (removeBtn) removeBtn.disabled = (rows.length <= 2);
+      });
+      syncHiddenTextarea();
+    }
+
+    function createRow(initialText, isCorrect) {
+      const row = document.createElement("div");
+      row.className = "option-builder-row";
+
+      const numSpan = document.createElement("span");
+      numSpan.className = "option-row-number";
+      row.appendChild(numSpan);
+
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "quiz_correct";
+      radio.className = "quiz-radio";
+      radio.style.display = isQuiz() ? "inline-block" : "none";
+      radio.checked = Boolean(isCorrect);
+      radio.title = "Mark as correct answer";
+      radio.setAttribute("aria-label", "Mark as correct answer");
+      radio.onchange = syncHiddenTextarea;
+      row.appendChild(radio);
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.name = "option_text";
+      input.className = "option-text-input";
+      input.placeholder = "Option text";
+      input.setAttribute("aria-label", "Option text");
+      input.value = initialText || "";
+      input.required = true;
+      input.oninput = syncHiddenTextarea;
+      row.appendChild(input);
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "btn-remove-row";
+      removeBtn.textContent = "✕";
+      removeBtn.title = "Remove option";
+      removeBtn.onclick = () => {
+        if (container.querySelectorAll(".option-builder-row").length > 2) {
+          row.remove();
+          renumber();
+        }
+      };
+      row.appendChild(removeBtn);
+
+      container.appendChild(row);
+      renumber();
+      return row;
+    }
+
+    addBtn.onclick = () => {
+      if (container.querySelectorAll(".option-builder-row").length < 10) {
+        createRow("", false);
+      }
+    };
+
+    function updateTypeVisibility() {
+      const quiz = isQuiz();
+      if (quizHint) quizHint.style.display = quiz ? "inline-flex" : "none";
+      const radios = container.querySelectorAll(".quiz-radio");
+      radios.forEach((r, idx) => {
+        r.style.display = quiz ? "inline-block" : "none";
+        if (quiz && !Array.from(radios).some(rd => rd.checked) && idx === 0) {
+          r.checked = true;
+        }
+      });
+      syncHiddenTextarea();
+    }
+
+    return {
+      createRow,
+      updateTypeVisibility,
+      syncHiddenTextarea,
+      clear: () => { container.replaceChildren(); },
+    };
+  }
+
+  // Init Add Question Form
+  const addSelect = document.getElementById("id_type");
+  const addGroupOptions = document.getElementById("group-options");
+  const addGroupScale = document.getElementById("group-scale");
+  const addHiddenTextarea = document.getElementById("id_options");
+
+  const addBuilder = setupOptionBuilder(
+    "options-builder-list",
+    "btn-add-option-row",
+    "quiz-correct-hint",
+    addSelect,
+    addHiddenTextarea
+  );
+
+  // Initialize with 2 default rows
+  addBuilder.createRow("Option 1", true);
+  addBuilder.createRow("Option 2", false);
+
+  function updateAddForm() {
+    const t = addSelect.value;
+    addGroupOptions.hidden = !(t === "poll" || t === "quiz" || t === "ranking" || t === "points100" || t === "truefalse" || t === "content" || t === "dropdown" || t === "checkboxes");
+    addGroupScale.hidden = (t !== "scale");
+    const expl = document.getElementById("group-explanation");
+    if (expl) expl.hidden = t !== "quiz";
+    if (t === "truefalse") {
+      const rows = document.querySelectorAll("#options-builder-list .option-builder-row");
+      if (rows.length !== 2) {
+        addBuilder.clear();
+        addBuilder.createRow("True", false);
+        addBuilder.createRow("False", false);
+      }
+    }
+    addBuilder.updateTypeVisibility();
+  }
+  addSelect.addEventListener("change", updateAddForm);
+  updateAddForm();
+
+  document.getElementById("slide-form").addEventListener("submit", () => {
+    addBuilder.syncHiddenTextarea();
+  });
+
+  // -------------------------------------------------------------
+  // Edit Question Modal Handling
+  // -------------------------------------------------------------
+  const editModal = document.getElementById("edit-slide-modal");
+  const editForm = document.getElementById("edit-slide-form");
+  const editQuestion = document.getElementById("edit-slide-question");
+  const editTypeInput = document.getElementById("edit-slide-type");
+  const editGroupOptions = document.getElementById("edit-group-options");
+  const editGroupScale = document.getElementById("edit-group-scale");
+  const editHiddenTextarea = document.getElementById("edit-hidden-options");
+
+  const editBuilder = setupOptionBuilder(
+    "edit-options-list",
+    "edit-add-option-btn",
+    "edit-quiz-hint",
+    () => editTypeInput.value,
+    editHiddenTextarea
+  );
+
+  document.querySelectorAll(".edit-slide-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const slideId = btn.dataset.slideId;
+      fetch("/slides/" + slideId + "/edit/")
+        .then((r) => r.json())
+        .then((data) => {
+          editForm.action = "/slides/" + slideId + "/edit/";
+          editQuestion.value = data.question;
+          editTypeInput.value = data.type;
+
+          const isOptions = ["poll", "quiz", "dropdown", "checkboxes", "ranking", "points100", "truefalse", "content"].indexOf(data.type) !== -1;
+          document.getElementById("edit-notes").value = data.notes || "";
+          document.getElementById("edit-explanation").value = data.explanation || "";
+          document.getElementById("edit-group-explanation").hidden = data.type !== "quiz";
+          document.getElementById("edit-required").checked = Boolean(data.required);
+          editGroupOptions.hidden = !isOptions;
+          editGroupScale.hidden = (data.type !== "scale");
+
+          if (isOptions) {
+            editBuilder.clear();
+            if (data.options && data.options.length) {
+              data.options.forEach((opt) => editBuilder.createRow(opt.text, opt.is_correct));
+            } else {
+              editBuilder.createRow("Option 1", true);
+              editBuilder.createRow("Option 2", false);
+            }
+            editBuilder.updateTypeVisibility();
+          } else if (data.type === "scale") {
+            document.getElementById("edit-scale-min").value = data.scale_min || 1;
+            document.getElementById("edit-scale-max").value = data.scale_max || 5;
+            document.getElementById("edit-scale-min-label").value = data.scale_min_label || "";
+            document.getElementById("edit-scale-max-label").value = data.scale_max_label || "";
+          }
+
+          window.openAnimatedModal(editModal);
+        });
+    });
+  });
+
+  document.getElementById("edit-modal-close-btn").onclick = () => { window.closeAnimatedModal(editModal); };
+  document.getElementById("edit-modal-cancel-btn").onclick = () => { window.closeAnimatedModal(editModal); };
+  editForm.addEventListener("submit", () => { editBuilder.syncHiddenTextarea(); });
+
+  // -------------------------------------------------------------
+  // Slide Reordering (Up / Down)
+  // -------------------------------------------------------------
+  const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+  function persistReorder() {
+    const list = document.getElementById("slides-list");
+    const cards = Array.from(list.querySelectorAll(".question-card"));
+    const orderIds = cards.map((c) => parseInt(c.dataset.slideId, 10));
+
+    // Update numbers in DOM
+    cards.forEach((card, idx) => {
+      card.querySelector(".question-number").textContent = String(idx + 1).padStart(2, "0");
+      card.querySelector(".reorder-up-btn").disabled = (idx === 0);
+      card.querySelector(".reorder-down-btn").disabled = (idx === cards.length - 1);
+    });
+
+    fetch("{% url 'slides_reorder' presentation.pk %}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": csrfToken,
+      },
+      body: JSON.stringify({ order: orderIds }),
+    }).then((r) => r.json()).then((res) => {
+      if (res.ok) showToast("Slide order saved!");
+    });
+  }
+
+  // ---- question-type picker (icon grid on top of the original select, which stays as the fallback)
+  (function () {
+    const select = document.getElementById("id_type");
+    if (!select) return;
+    const META = {
+      poll: ["▥", "Poll"], wordcloud: ["☁", "Word cloud"], scale: ["◔", "Scale"], quiz: ["★", "Quiz"],
+      text: ["✎", "Open text"], qa: ["?", "Q&A"], ranking: ["⇅", "Ranking"], content: ["▤", "Content slide"],
+      truefalse: ["✓", "True / False"], pin: ["⌖", "Pin on image"], points100: ["%", "100 points"],
+    };
+    const grid = document.createElement("div");
+    grid.className = "type-grid";
+    grid.setAttribute("role", "radiogroup");
+    grid.setAttribute("aria-label", "Question type");
+    Array.from(select.options).forEach((opt) => {
+      if (!META[opt.value]) return;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "type-tile";
+      b.dataset.value = opt.value;
+      b.setAttribute("role", "radio");
+      const icon = document.createElement("span");
+      icon.className = "type-tile-icon"; icon.setAttribute("aria-hidden", "true"); icon.textContent = META[opt.value][0];
+      const label = document.createElement("span");
+      label.textContent = META[opt.value][1];
+      b.append(icon, label);
+      b.addEventListener("click", () => { select.value = opt.value; select.dispatchEvent(new Event("change")); });
+      grid.appendChild(b);
+    });
+    const row = select.closest("p");
+    const more = document.createElement("details");
+    more.className = "type-more";
+    const sum = document.createElement("summary");
+    sum.textContent = "All field types (including form fields)";
+    more.appendChild(sum);
+    row.parentNode.insertBefore(grid, row);
+    row.parentNode.insertBefore(more, row);
+    more.appendChild(row);
+    const sync = () => grid.querySelectorAll(".type-tile").forEach((b) => {
+      const on = b.dataset.value === select.value;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    select.addEventListener("change", sync);
+    sync();
+  })();
+
+  // ---- delete a question with an Undo window (nothing is deleted on the server until it runs out)
+  (function () {
+    const UNDO_MS = 8000;
+    const pending = new Set();
+    function renumber() {
+      const visible = Array.from(document.querySelectorAll("#slides-list .question-card")).filter((c) => !c.hidden);
+      visible.forEach((card, i) => {
+        card.querySelector(".question-number").textContent = String(i + 1).padStart(2, "0");
+        card.querySelector(".reorder-up-btn").disabled = i === 0;
+        card.querySelector(".reorder-down-btn").disabled = i === visible.length - 1;
+      });
+      const badge = document.getElementById("slides-count-badge");
+      if (badge) badge.textContent = visible.length;
+    }
+    function commit(entry) {
+      if (!pending.has(entry)) return;
+      pending.delete(entry);
+      clearTimeout(entry.timer);
+      entry.toast.remove();
+      fetch(entry.url, { method: "POST", headers: { "X-CSRFToken": csrfToken }, keepalive: true })
+        .then(() => {
+          entry.card.remove();
+          renumber();
+          if (!document.querySelector("#slides-list .question-card:not([hidden])")) location.reload();
+        })
+        .catch(() => { entry.card.hidden = false; renumber(); showToast("Could not delete. Please try again."); });
+    }
+    function undo(entry) {
+      pending.delete(entry);
+      clearTimeout(entry.timer);
+      entry.toast.remove();
+      entry.card.hidden = false;
+      renumber();
+    }
+    document.querySelectorAll("form.js-delete-slide").forEach((form) => {
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const card = form.closest(".question-card");
+        const title = (card.querySelector(".slide-question-title") || {}).textContent || "Question";
+        const toast = document.createElement("div");
+        toast.className = "undo-toast";
+        toast.setAttribute("role", "status");
+        const msg = document.createElement("span");
+        msg.textContent = "Deleted “" + title.trim().slice(0, 40) + "”";
+        const btn = document.createElement("button");
+        btn.type = "button"; btn.textContent = "Undo";
+        toast.append(msg, btn);
+        document.body.appendChild(toast);
+        card.hidden = true;
+        const entry = { card, url: form.action, toast, timer: null };
+        entry.timer = setTimeout(() => commit(entry), UNDO_MS);
+        btn.addEventListener("click", () => undo(entry));
+        pending.add(entry);
+        renumber();
+      });
+    });
+    window.addEventListener("pagehide", () => { Array.from(pending).forEach(commit); });
+  })();
+
+  // ---- drag and drop (the arrow buttons stay as the keyboard / touch fallback)
+  (function () {
+    const list = document.getElementById("slides-list");
+    if (!list) return;
+    let dragged = null;
+    list.addEventListener("pointerdown", (e) => {
+      const handle = e.target.closest(".drag-handle");
+      if (handle) handle.closest(".question-card").draggable = true;
+    });
+    list.addEventListener("dragstart", (e) => {
+      const card = e.target.closest && e.target.closest(".question-card");
+      if (!card || !card.draggable) return;
+      dragged = card;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", card.dataset.slideId);
+      requestAnimationFrame(() => card.classList.add("is-dragging"));
+    });
+    list.addEventListener("dragover", (e) => {
+      if (!dragged) return;
+      e.preventDefault();
+      const over = e.target.closest(".question-card");
+      if (!over || over === dragged) return;
+      const rect = over.getBoundingClientRect();
+      const after = e.clientY > rect.top + rect.height / 2;
+      list.insertBefore(dragged, after ? over.nextElementSibling : over);
+    });
+    function finish() {
+      if (!dragged) return;
+      dragged.classList.remove("is-dragging");
+      dragged.draggable = false;
+      dragged = null;
+      persistReorder();
+    }
+    list.addEventListener("drop", (e) => { e.preventDefault(); finish(); });
+    list.addEventListener("dragend", finish);
+  })();
+
+  document.querySelectorAll(".reorder-up-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const card = document.getElementById("slide-card-" + btn.dataset.slideId);
+      const prev = card.previousElementSibling;
+      if (prev && prev.classList.contains("question-card")) {
+        card.parentNode.insertBefore(card, prev);
+        persistReorder();
+      }
+    });
+  });
+
+  document.querySelectorAll(".reorder-down-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const card = document.getElementById("slide-card-" + btn.dataset.slideId);
+      const next = card.nextElementSibling;
+      if (next && next.classList.contains("question-card")) {
+        card.parentNode.insertBefore(next, card);
+        persistReorder();
+      }
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Share Modal & Toast
+  // -------------------------------------------------------------
+  const toast = document.getElementById("toast-notice");
+  function showToast(msg) {
+    toast.textContent = msg || "Copied to clipboard!";
+    toast.classList.add("is-active");
+    setTimeout(() => toast.classList.remove("is-active"), 2200);
+  }
+
+  const shareModal = document.getElementById("share-modal");
+  const openShareBtn = document.getElementById("open-share-modal-btn");
+  const shareCloseBtn = document.getElementById("share-close-btn");
+  const shareCodeEl = document.getElementById("modal-share-code");
+  const shareUrlInput = document.getElementById("modal-share-url");
+
+  const fullJoinUrl = window.location.origin + "{% url 'audience' presentation.join_code %}";
+  shareUrlInput.value = fullJoinUrl;
+
+  const shareText = "Join my live session on AgenticX Voice: " + fullJoinUrl + " (Join code: {{ presentation.display_code }})";
+
+  document.getElementById("share-device").onclick = () => {
+    if (navigator.share) {
+      navigator.share({ title: "{{ presentation.title }}", text: "Join on AgenticX Voice", url: fullJoinUrl }).catch(() => {});
+    } else {
+      navigator.clipboard.writeText(fullJoinUrl).then(() => showToast("Direct link copied!"));
+    }
+  };
+
+  openShareBtn.onclick = () => { window.openAnimatedModal(shareModal); };
+  shareCloseBtn.onclick = () => { window.closeAnimatedModal(shareModal); };
+  shareModal.onclick = (e) => { if (e.target === shareModal) window.closeAnimatedModal(shareModal); };
+
+  document.getElementById("modal-copy-code-btn").onclick = () => {
+    navigator.clipboard.writeText("{{ presentation.display_code }}").then(() => showToast("Join code copied!"));
+  };
+  document.getElementById("modal-copy-url-btn").onclick = () => {
+    navigator.clipboard.writeText(fullJoinUrl).then(() => showToast("Direct link copied!"));
+  };
+</script>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% comment %}Themed cover thumbnail of a presentation. Usage: {% include "polls/_deck_thumb.html" with p=presentation %}{% endcomment %}
+<div class="sp-wrap deck-thumb">
+  <div class="slide-canvas sp sp-hero sp-center" data-slide-theme="{{ p.slide_theme }}" role="img" aria-label="{{ p.title }} cover, {{ p.theme_label }} theme">
+    <span class="sp-kicker">{{ p.slides.count }} question{{ p.slides.count|pluralize }}</span>
+    <h3 class="sp-title">{{ p.title|truncatechars:48 }}</h3>
+  </div>
+</div>

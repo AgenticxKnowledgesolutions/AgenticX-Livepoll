@@ -1,0 +1,59 @@
+{% extends "polls/base.html" %}
+{% block title %}My Profile · AgenticX Voice{% endblock %}
+{% block main_class %}container profile-container{% endblock %}
+{% block content %}
+<div class="profile-page">
+<header class="editor-heading profile-hero" data-motion="rise">
+  <div class="editor-title">
+    <a class="back-link" href="{% url 'dashboard' %}">← Back to Overview</a>
+    <span class="eyebrow">ACCOUNT CENTER</span>
+    <h1>Account Settings &amp; Profile</h1>
+    <p class="muted">Manage your presenter account and keep track of your audience reach.</p>
+  </div>
+</header>
+
+<div class="profile-layout" data-motion="rise">
+  <!-- Profile Summary Card -->
+  <section class="card profile-card" aria-labelledby="profile-name">
+    <div class="profile-user-header">
+      <span class="profile-avatar-large">{{ user.get_username|first|upper }}</span>
+      <div>
+        <span class="eyebrow">PRESENTER ACCOUNT</span>
+        <h2 id="profile-name">{{ user.get_username }}</h2>
+        <p class="muted">Member since {{ user.date_joined|date:"M Y" }}</p>
+      </div>
+    </div>
+
+    <div class="profile-details-grid">
+      <div class="profile-detail-item">
+        <span class="kpi-label">TOTAL PRESENTATIONS</span>
+        <div class="profile-detail-val">{{ total_presentations }}</div>
+      </div>
+      <div class="profile-detail-item">
+        <span class="kpi-label">TOTAL QUESTIONS</span>
+        <div class="profile-detail-val">{{ total_slides }}</div>
+      </div>
+      <div class="profile-detail-item">
+        <span class="kpi-label">AUDIENCE RESPONSES</span>
+        <div class="profile-detail-val">{{ total_responses }}</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Security & Credentials Card -->
+  <section class="card security-card" aria-labelledby="security-title">
+    <span class="eyebrow">AUTHENTICATION & SECURITY</span>
+    <h3 id="security-title">Protect your account</h3>
+    <p class="muted">Update your password regularly and sign out when you finish using a shared device.</p>
+
+    <div class="profile-security-actions">
+      <a class="btn" href="{% url 'password_change' %}">Change account password</a>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button class="btn secondary" type="submit">Log out of AgenticX Voice</button>
+      </form>
+    </div>
+  </section>
+</div>
+</div>
+{% endblock %}

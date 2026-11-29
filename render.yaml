@@ -1,0 +1,41 @@
+# Render Blueprint for AgenticX Voice (Daphne ASGI + WebSockets + Postgres + Redis)
+# New > Blueprint in the Render dashboard, pick your GitHub repo, then fill in the prompts.
+services:
+  - type: web
+    name: agenticx-voice
+    runtime: python
+    plan: free
+    buildCommand: bash build.sh
+    startCommand: daphne -b 0.0.0.0 -p $PORT config.asgi:application
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
+      - key: DEBUG
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TRUST_PROXY_HEADERS
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: agenticx-voice-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: agenticx-voice-redis
+          property: connectionString
+      # Optional AI features: paste your key in the Render dashboard (never commit it).
+      - key: ANTHROPIC_API_KEY
+        sync: false
+
+  - type: keyvalue
+    name: agenticx-voice-redis
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []   # only your own services can connect
+
+databases:
+  - name: agenticx-voice-db
+    plan: free

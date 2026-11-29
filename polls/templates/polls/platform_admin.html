@@ -1,0 +1,109 @@
+{% extends "polls/base.html" %}
+{% block title %}Platform Admin · AgenticX Voice{% endblock %}
+{% block content %}
+<div class="platform-admin-page">
+<header class="page-heading platform-admin-hero" data-motion="rise">
+  <div>
+    <span class="eyebrow">PLATFORM OPERATIONS</span>
+    <h1>Platform Overview & Health</h1>
+    <p class="muted">A snapshot of accounts, presentations, and audience activity.</p>
+  </div>
+  <div>
+    <a class="btn secondary" href="{% url 'dashboard' %}">← Workspace</a>
+    <a class="btn secondary" href="/admin/" target="_blank" rel="noopener noreferrer">Django Admin ↗</a>
+  </div>
+</header>
+
+<!-- Metrics Cards -->
+<section class="dashboard-metrics-grid platform-metrics-grid" aria-label="Platform metrics" data-motion="rise">
+  <article class="card platform-metric-card">
+    <span class="eyebrow">TOTAL USERS</span>
+    <strong data-countup="{{ total_users }}">{{ total_users }}</strong>
+    <span class="muted">Registered presenters</span>
+  </article>
+  <article class="card platform-metric-card">
+    <span class="eyebrow">PRESENTATIONS</span>
+    <strong data-countup="{{ total_presentations }}">{{ total_presentations }}</strong>
+    <span class="muted">Active presentation decks</span>
+  </article>
+  <article class="card platform-metric-card">
+    <span class="eyebrow">TOTAL SLIDES</span>
+    <strong data-countup="{{ total_slides }}">{{ total_slides }}</strong>
+    <span class="muted">Questions &amp; interactions</span>
+  </article>
+  <article class="card platform-metric-card">
+    <span class="eyebrow">TOTAL RESPONSES</span>
+    <strong data-countup="{{ total_responses }}">{{ total_responses }}</strong>
+    <span class="muted">All-time audience votes</span>
+  </article>
+  <article class="card platform-metric-card">
+    <span class="eyebrow">ACTIVE IN 24H</span>
+    <strong data-countup="{{ active_recent }}">{{ active_recent }}</strong>
+    <span class="muted">Presentations run today</span>
+  </article>
+</section>
+
+<!-- User Management Table -->
+<section class="card platform-users-card" aria-labelledby="platform-users-title" data-motion="rise">
+  <div class="section-heading">
+    <div>
+      <span class="eyebrow">USER GOVERNANCE</span>
+      <h2 id="platform-users-title">Registered accounts</h2>
+    </div>
+  </div>
+  <div class="report-table-wrap">
+    <table class="report-table" style="width:100%;border-collapse:collapse;">
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Role</th>
+          <th>Presentations</th>
+          <th>Joined</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users_list %}
+          <tr>
+            <td><strong>{{ u.username }}</strong></td>
+            <td>
+              {% if u.is_superuser %}
+                <span class="badge" style="background:rgba(239,68,68,0.2);color:#ef4444;">Superuser</span>
+              {% elif u.is_staff %}
+                <span class="badge" style="background:rgba(8,126,139,0.2);color:var(--brand);">Staff</span>
+              {% else %}
+                <span class="badge">Presenter</span>
+              {% endif %}
+            </td>
+            <td>{{ u.p_count }}</td>
+            <td class="muted" style="font-size:0.84rem;">{{ u.date_joined|date:"M d, Y" }}</td>
+            <td>
+              {% if u.is_active %}
+                <span style="color:#10b981;font-weight:700;">● Active</span>
+              {% else %}
+                <span style="color:#ef4444;font-weight:700;">● Blocked</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if u != request.user %}
+                <form method="post" action="{% url 'platform_admin_toggle_user' u.id %}" style="display:inline;">
+                  {% csrf_token %}
+                  {% if u.is_active %}
+                    <button class="btn secondary danger-btn small" type="submit">Block</button>
+                  {% else %}
+                    <button class="btn secondary small" type="submit" style="color:#10b981;">Unblock</button>
+                  {% endif %}
+                </form>
+              {% else %}
+                <span class="muted" style="font-size:0.8rem;">(Current)</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+</div>
+{% endblock %}

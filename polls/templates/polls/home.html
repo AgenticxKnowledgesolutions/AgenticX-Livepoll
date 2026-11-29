@@ -1,0 +1,196 @@
+{% extends "polls/base.html" %}
+{% load static %}
+{% block title %}AgenticX Voice · Live audience interaction{% endblock %}
+{% block body_class %}home-page{% endblock %}
+{% block main_class %}home-main{% endblock %}
+{% block content %}
+<section class="home-hero" id="home-hero" aria-labelledby="home-title">
+  <div class="home-hero-inner">
+    <div class="home-hero-copy">
+      <span class="home-kicker"><span aria-hidden="true">✦</span> LIVE AUDIENCE INTERACTION PLATFORM</span>
+      <h1 id="home-title" aria-label="Make Every Voice Count.">
+        <span aria-hidden="true">
+          <span class="hero-title-line">Make Every</span>
+          <span class="hero-title-line"><span class="hero-word-window" data-rotating-words="Voice|Vote|Ideas"><span class="hero-rotating-word">Voice</span></span><em>Count.</em></span>
+        </span>
+      </h1>
+      <p>Engage everyone in the room with live polls, quizzes, rating scales and word clouds. Get real-time responses, honest feedback and turn ideas into action.</p>
+
+      <form method="post" action="{% url 'join' %}" class="home-join-form">
+        {% csrf_token %}
+        <label class="sr-only" for="join-code">8-digit presentation code</label>
+        <span class="home-join-icon" aria-hidden="true">♟</span>
+        <input id="join-code" type="text" name="code" inputmode="numeric" autocomplete="off"
+               placeholder="Enter 8-digit code" maxlength="9" required>
+        <button type="submit">Join <span aria-hidden="true">→</span></button>
+      </form>
+    </div>
+
+    <aside class="home-login-card" id="login-card" tabindex="-1" aria-labelledby="login-title"{% if login_form.errors %} data-has-error{% endif %}>
+      <span class="eyebrow">TEAM SIGN-IN</span>
+      <h2 id="login-title">Log in to your workspace</h2>
+      <p class="muted">Use the email and password your administrator gave you.</p>
+      <form method="post" action="{% url 'login' %}" class="auth-form" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        {% if login_form.non_field_errors %}<div class="login-error" role="alert">{{ login_form.non_field_errors.0 }}</div>{% endif %}
+        <div class="form-group">
+          <label for="login-email">Email</label>
+          {{ login_form.username }}
+          {% for e in login_form.username.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          {{ login_form.password }}
+          {% for e in login_form.password.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+        </div>
+        <button class="btn full-width" type="submit">Log in</button>
+      </form>
+      <p class="login-help">Forgot your password? Ask your administrator to reset it.</p>
+    </aside>
+  </div>
+</section>
+
+<section class="home-metrics" aria-label="Platform benefits">
+  <div><span aria-hidden="true">♟</span><strong>Sessions made interactive</strong></div>
+  <i aria-hidden="true"></i>
+  <div><span aria-hidden="true">▯</span><strong>Instant phone-to-screen sync</strong></div>
+  <i aria-hidden="true"></i>
+  <div><span aria-hidden="true">⇩</span><strong>No app downloads for guests</strong></div>
+  <i aria-hidden="true"></i>
+  <div><span aria-hidden="true">ϟ</span><strong>Reliable live connections</strong></div>
+</section>
+
+<section class="home-formats" id="features" aria-labelledby="formats-title">
+  <div class="home-section-heading">
+    <div>
+      <span class="home-section-kicker">WAYS TO CONNECT <i></i></span>
+      <h2 id="formats-title">Questions that get people talking</h2>
+    </div>
+    <p>From lightning pulse checks to team priorities, open Q&amp;A and friendly quizzes.</p>
+  </div>
+  <div class="home-format-grid">
+    <article class="home-format-card">
+      <div class="home-format-icon poll-icon" aria-hidden="true">▥</div>
+      <h3>Live Polls</h3>
+      <p>Give everyone a say, then watch responses stack up live in clear charts.</p>
+      <div class="format-demo poll-demo" aria-hidden="true">
+        <span>Option A <i><b style="width:76%"></b></i><strong>56%</strong></span>
+        <span>Option B <i><b style="width:48%"></b></i><strong>24%</strong></span>
+        <span>Option C <i><b style="width:27%"></b></i><strong>12%</strong></span>
+      </div>
+    </article>
+    <article class="home-format-card">
+      <div class="home-format-icon scale-icon" aria-hidden="true">★</div>
+      <h3>Rating Scales</h3>
+      <p>Measure sentiment, confidence or clarity on a 1–5 or 1–10 scale.</p>
+      <div class="format-demo scale-demo-wrap" aria-hidden="true">
+        <div class="scale-demo"><span>1</span><span>2</span><span>3</span><span class="active">4</span><span>5</span></div>
+        <small class="scale-average">Average: 4.2 / 5</small>
+      </div>
+    </article>
+    <article class="home-format-card">
+      <div class="home-format-icon cloud-icon" aria-hidden="true">☁</div>
+      <h3>Dynamic Word Clouds</h3>
+      <p>Turn ideas into a word cloud that grows with every response.</p>
+      <div class="format-demo word-demo" aria-hidden="true"><span>growth</span><b>team</b><strong>innovation</strong><i>learning</i></div>
+    </article>
+    <article class="home-format-card">
+      <div class="home-format-icon quiz-icon" aria-hidden="true">🏆</div>
+      <h3>Friendly Quizzes</h3>
+      <p>Test team knowledge with speed bonuses and a live leaderboard.</p>
+      <div class="format-demo podium-demo" aria-hidden="true"><span>2</span><b>1</b><i>3</i></div>
+    </article>
+  </div>
+</section>
+
+<section class="home-remote" id="remote" aria-labelledby="remote-title">
+  <div class="home-remote-inner">
+    <div class="remote-phone-wrap" aria-hidden="true">
+      <div class="remote-phone">
+        <div class="remote-phone-speaker"></div>
+        <div class="remote-phone-brand"><img src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="" width="18" height="18"> AgenticX Voice</div>
+        <span class="remote-live">● LIVE SESSION</span>
+        <strong>Presenter Remote</strong>
+        <span class="remote-slide-count">Slide 3 of 5</span>
+        <div class="remote-phone-controls"><span>‹</span><b>▶</b><span>›</span></div>
+        <div class="remote-tools"><span>▣<small>Lock Voting</small></span><span>◎<small>Show Results</small></span><span>◷<small>Timer</small></span></div>
+      </div>
+      <span class="remote-spark" aria-hidden="true">✳</span>
+    </div>
+    <div class="home-remote-copy">
+      <span class="home-section-kicker">SMARTPHONE REMOTE CONTROLLER <i></i></span>
+      <h2 id="remote-title">Walk the stage freely.<br>Your phone is your remote.</h2>
+      <p>Leave the podium behind. Pair your phone with a private QR code and control your session from anywhere in the room.</p>
+      <div class="remote-benefits">
+        <div><span aria-hidden="true">▣</span><strong>Instant Phone Pairing</strong><small>Scan once to take control immediately.</small></div>
+        <div><span aria-hidden="true">◎</span><strong>Private Presenter Guide</strong><small>Keep quiz answers and notes in view.</small></div>
+        <div><span aria-hidden="true">▯</span><strong>Tactile Touch Feedback</strong><small>Feel a gentle confirmation as you advance.</small></div>
+      </div>
+      <a class="home-gold-button" href="#login-card" data-focus-login>Log in to try the remote <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>
+
+<section class="home-use-cases" id="use-cases" aria-labelledby="use-cases-title">
+  <div class="home-section-heading compact-heading">
+    <div><span class="home-section-kicker">USE CASES <i></i></span><h2 id="use-cases-title">Perfect for every audience</h2></div>
+  </div>
+  <div class="use-case-grid">
+    <article><span aria-hidden="true">♧</span><div><h3>Classrooms</h3><p>Make learning interactive and memorable.</p></div></article>
+    <article><span aria-hidden="true">♧</span><div><h3>Team Meetings</h3><p>Gather quick feedback and align decisions.</p></div></article>
+    <article><span aria-hidden="true">▦</span><div><h3>Events &amp; Workshops</h3><p>Keep your audience engaged from start to finish.</p></div></article>
+    <article><span aria-hidden="true">▤</span><div><h3>Training &amp; Onboarding</h3><p>Run quizzes and checks as your team learns.</p></div></article>
+  </div>
+</section>
+
+<section class="home-how" id="how-it-works" aria-labelledby="how-title">
+  <div class="home-section-heading compact-heading">
+    <div><span class="home-section-kicker">HOW IT WORKS <i></i></span><h2 id="how-title">Get started in 3 simple steps</h2></div>
+  </div>
+  <div class="home-steps">
+    <article><span class="step-icon" aria-hidden="true">▤</span><span class="step-number">1</span><div><h3>Create</h3><p>Build your presentation with polls, quizzes and more.</p></div></article>
+    <span class="step-arrow" aria-hidden="true">→</span>
+    <article><span class="step-icon" aria-hidden="true">▦</span><span class="step-number">2</span><div><h3>Share</h3><p>Get a join code or QR and share it with your audience.</p></div></article>
+    <span class="step-arrow" aria-hidden="true">→</span>
+    <article><span class="step-icon" aria-hidden="true">▥</span><span class="step-number">3</span><div><h3>Engage</h3><p>See responses live, keep the conversation going and export results.</p></div></article>
+  </div>
+</section>
+
+<section class="home-faq" id="faq" aria-labelledby="faq-title">
+  <div class="home-section-heading compact-heading">
+    <div><span class="home-section-kicker">FAQ <i></i></span><h2 id="faq-title">Questions people ask</h2></div>
+  </div>
+  <div class="faq-list">
+    <details><summary>How do I get an account?</summary><p>Accounts are created by your administrator. There is no public sign-up. Ask your administrator for an email and temporary password.</p></details>
+    <details><summary>Does my audience need an account?</summary><p>No. They open the site, type the join code (or scan the QR code) and answer from their phone.</p></details>
+    <details><summary>How many people can join a session?</summary><p>It depends on the server you deploy on. Free hosting handles small groups; for large audiences use a paid server with Redis.</p></details>
+    <details><summary>Can people answer without a live presenter?</summary><p>Yes. Turn on self-paced mode in the presentation settings and share the link. People answer at their own speed.</p></details>
+    <details><summary>Can I use my own colours and logo?</summary><p>Yes. Pick one of five slide themes, then set a brand colour and upload a logo in the presentation settings.</p></details>
+    <details><summary>Can I get my results out?</summary><p>Yes. Export a PowerPoint deck with the live results, or download CSV and Excel files. There is also a printable report.</p></details>
+    <details><summary>How do I reset a forgotten password?</summary><p>Ask your administrator. They can set a new password for you in the admin area. After you log in you can change it from your profile.</p></details>
+  </div>
+</section>
+
+<section class="home-bottom-cta" id="get-started" aria-labelledby="cta-title">
+  <div class="cta-illustration" aria-hidden="true">▶</div>
+  <div><h2 id="cta-title">Ready to engage your audience?</h2><p>Log in with the account your administrator created and build your first presentation in minutes.</p></div>
+  <a class="home-gold-button" href="#login-card" data-focus-login>Log in <span aria-hidden="true">→</span></a>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'polls/js/auth.js' %}?v=2"></script>
+<script>
+(function () {
+  "use strict";
+  var card = document.getElementById("login-card");
+  var email = document.getElementById("login-email");
+  if (!card || !email) return;
+  function focusLogin() { card.scrollIntoView({ behavior: "smooth", block: "center" }); window.setTimeout(function () { email.focus({ preventScroll: true }); }, 350); }
+  document.querySelectorAll("[data-focus-login]").forEach(function (a) {
+    a.addEventListener("click", function (e) { e.preventDefault(); var close = document.getElementById("mobile-drawer-close"); var d = document.getElementById("mobile-sidebar-drawer"); if (close && d && d.classList.contains("is-open")) close.click(); focusLogin(); });
+  });
+  if (card.hasAttribute("data-has-error") || location.hash === "#login-card") { focusLogin(); }
+})();
+</script>
+{% endblock %}

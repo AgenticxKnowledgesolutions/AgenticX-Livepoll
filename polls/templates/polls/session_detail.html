@@ -1,0 +1,50 @@
+{% extends "polls/base.html" %}
+{% block title %}{{ run.name }} · {{ presentation.title }} · AgenticX Voice{% endblock %}
+{% block content %}
+<div class="sessions-page session-detail">
+{% include "polls/_presentation_tabs.html" %}
+<header class="page-heading sessions-hero" data-motion="rise">
+  <div>
+    <a class="back-link" href="{% url 'presentation_sessions' presentation.pk %}">← All past runs</a>
+    <span class="eyebrow">ARCHIVED RUN</span>
+    <h1>{{ run.name }}</h1>
+    <p class="muted">{{ presentation.title }} · archived {{ run.created_at|date:"F d, Y · H:i" }} UTC · {{ run.total_responses }} response{{ run.total_responses|pluralize }} · {{ run.total_participants }} participant{{ run.total_participants|pluralize }}</p>
+  </div>
+  <div class="sessions-hero-actions">
+    <a class="btn" href="{% url 'presentation_session_export' presentation.pk run.pk %}">⇩ Download CSV</a>
+    <button class="btn secondary no-print" type="button" onclick="window.print()">Print / Save PDF</button>
+  </div>
+</header>
+
+{% if leaderboard %}
+<section class="card sd-board" aria-labelledby="sd-board-title">
+  <h2 id="sd-board-title">Quiz leaderboard</h2>
+  <ol class="leaderboard">
+    {% for e in leaderboard %}<li><span class="place">{{ forloop.counter }}</span><span class="name">{{ e.name }}</span><span class="points">{{ e.points }} pts</span></li>{% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+<div class="sd-list">
+  {% for item in items %}
+  <article class="card sd-question">
+    <span class="badge">{{ item.type|upper }}</span>
+    <h2>{{ item.question }}</h2>
+    <p class="muted">{{ item.total }} answer{{ item.total|pluralize }}{% if item.note %} · {{ item.note }}{% endif %}</p>
+    {% if item.rows %}
+      <ul class="sd-rows">
+        {% for r in item.rows %}
+        <li>
+          <span class="sd-label">{{ r.label }}</span>
+          {% if r.value != "" %}<span class="sd-bar" aria-hidden="true"><i style="width: {{ r.pct }}%"></i></span><span class="sd-value">{{ r.value }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </article>
+  {% empty %}
+  <div class="card empty-state"><h2>No question data was saved for this run.</h2></div>
+  {% endfor %}
+</div>
+</div>
+{% endblock %}

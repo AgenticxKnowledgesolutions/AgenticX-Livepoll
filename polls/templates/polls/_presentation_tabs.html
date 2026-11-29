@@ -1,0 +1,9 @@
+{% comment %}Section tabs shown on every page of one presentation. Needs `presentation` in the context.{% endcomment %}
+{% with name=request.resolver_match.url_name %}
+<nav class="pres-tabs no-print" aria-label="Presentation sections">
+  <a href="{% url 'manage' presentation.pk %}"{% if name == 'manage' %} aria-current="page"{% endif %}>Edit</a>
+  <a href="{% url 'presentation_responses' presentation.pk %}"{% if name == 'presentation_responses' %} aria-current="page"{% endif %}>Responses</a>
+  <a href="{% url 'presentation_report' presentation.pk %}"{% if name == 'presentation_report' %} aria-current="page"{% endif %}>Report</a>
+  <a href="{% url 'presentation_sessions' presentation.pk %}"{% if name == 'presentation_sessions' or name == 'presentation_session_detail' %} aria-current="page"{% endif %}>History{% if presentation.session_runs.count %} <span class="pres-tab-count">{{ presentation.session_runs.count }}</span>{% endif %}</a>
+</nav>
+{% endwith %}

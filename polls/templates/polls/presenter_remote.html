@@ -1,0 +1,631 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Remote · {{ presentation.title }}</title>
+  <link rel="stylesheet" href="/static/polls/css/style.css?v=site-motion-1">
+  <style>
+    :root {
+      --rem-navy: #F1ECEE;
+      --rem-navy-card: #ffffff;
+      --rem-teal: #14213D;
+      --rem-teal-bright: #FFB020;
+      --rem-teal-dark: #0B1322;
+      --rem-border: rgba(20, 33, 61, 0.16);
+      --rem-amber: #FFB020;
+      --rem-red: #ef4444;
+      --rem-green: #10b981;
+    }
+    body.remote-body {
+      background: var(--rem-navy);
+      color: #14213D;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .remote-wrap {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      max-width: 520px;
+      margin: 0 auto;
+      width: 100%;
+      padding: 12px 14px 24px;
+      box-sizing: border-box;
+      gap: 12px;
+    }
+    /* Sticky Top Header */
+    .remote-header {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--rem-border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .remote-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #14213D;
+      font-size: 0.8rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .remote-brand img {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      object-fit: cover;
+    }
+    .remote-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(16, 185, 129, 0.18);
+      color: #34d399;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+    .remote-live-dot {
+      width: 7px;
+      height: 7px;
+      background: #10b981;
+      border-radius: 50%;
+      animation: pulse-live 1.6s infinite;
+    }
+    @keyframes pulse-live {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .remote-metrics {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.82rem;
+      color: #526078;
+    }
+    .remote-metrics strong {
+      color: #14213D;
+    }
+    /* Current Slide Card */
+    .remote-slide-card {
+      background: var(--rem-navy-card);
+      border: 1px solid var(--rem-border);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 10px 24px rgba(20, 33, 61, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .slide-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .slide-index-pill {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #14213D;
+      background: rgba(255, 176, 32, 0.22);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .slide-type-pill {
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #ffffff;
+      background: var(--rem-teal);
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+    .remote-question {
+      font-size: 1.15rem;
+      line-height: 1.35;
+      font-weight: 700;
+      color: #14213D;
+      margin: 0;
+      word-break: break-word;
+    }
+    /* Presenter Notes / Guide Box */
+    .remote-notes-box {
+      background: #F1ECEE;
+      border: 1px dashed rgba(20, 33, 61, 0.2);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.82rem;
+      color: #34425c;
+    }
+    .remote-notes-box h5 {
+      margin: 0 0 6px;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #14213D;
+    }
+    .remote-notes-list {
+      margin: 0;
+      padding-left: 18px;
+    }
+    .remote-notes-list li {
+      margin-bottom: 3px;
+    }
+    .remote-notes-list li.is-correct-opt {
+      color: #684500;
+      font-weight: 700;
+    }
+    /* Thumb Navigation Strip */
+    .remote-nav-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .thumb-nav-btn {
+      background: linear-gradient(135deg, var(--rem-teal), var(--rem-teal-dark));
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 16px;
+      padding: 20px 14px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      box-shadow: 0 8px 18px rgba(8, 126, 139, 0.35);
+      transition: transform 0.1s ease, filter 0.15s ease;
+      touch-action: manipulation;
+    }
+    .thumb-nav-btn:active {
+      transform: scale(0.96);
+      filter: brightness(1.2);
+    }
+    .thumb-nav-btn.prev-btn {
+      background: #ffffff;
+      border: 1px solid var(--rem-border);
+      color: #14213D;
+      box-shadow: 0 6px 14px rgba(20, 33, 61, 0.08);
+    }
+    .thumb-nav-btn.next-btn {
+      border: 1px solid #e69b0b;
+      background: var(--rem-amber);
+      color: #14213D;
+      box-shadow: 0 8px 18px rgba(255, 176, 32, 0.22);
+    }
+    .thumb-nav-btn span.btn-sub {
+      font-size: 0.72rem;
+      font-weight: 600;
+      opacity: 0.8;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    /* Action Quick Grid */
+    .remote-actions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .action-touch-btn {
+      background: #ffffff;
+      border: 1px solid var(--rem-border);
+      border-radius: 12px;
+      padding: 12px;
+      color: #14213D;
+      font-size: 0.85rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+      touch-action: manipulation;
+    }
+    .action-touch-btn:active {
+      background: var(--rem-teal-dark);
+    }
+    .action-touch-btn.active-lock {
+      background: rgba(180, 35, 24, 0.08);
+      border-color: rgba(180, 35, 24, 0.35);
+      color: #8e1c14;
+    }
+    /* Timer Strip */
+    .remote-timer-card {
+      background: #ffffff;
+      border: 1px solid var(--rem-border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .timer-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .timer-clock {
+      font-size: 1.4rem;
+      font-weight: 900;
+      color: #14213D;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+    }
+    .timer-presets {
+      display: flex;
+      gap: 6px;
+    }
+    .preset-pill {
+      background: #F1ECEE;
+      border: 1px solid var(--rem-border);
+      color: #14213D;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .preset-pill.active {
+      background: var(--rem-amber);
+      border-color: #e69b0b;
+      color: #14213D;
+    }
+    .timer-btn-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 8px;
+    }
+    .timer-btn-row button {
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+    }
+    .btn-timer-toggle {
+      background: var(--rem-teal);
+      color: #ffffff;
+    }
+    .btn-timer-reset {
+      background: #F1ECEE;
+      color: #14213D;
+    }
+    /* Connection Toast */
+    .remote-status {
+      text-align: center;
+      font-size: 0.74rem;
+      color: #526078;
+      margin-top: auto;
+    }
+    .remote-start-card { margin: 14px 0; padding: 16px; border-radius: 18px; background: #FFF6E5; border: 1px solid #F6D58F; text-align: center; color: #14213D; }
+    .remote-start-card p { margin: 0 0 12px; font-weight: 600; }
+    .remote-start-btn { width: 100%; min-height: 64px; border: 0; border-radius: 16px; background: #FFB020; color: #14213D; font-size: 1.15rem; font-weight: 900; letter-spacing: .04em; cursor: pointer; }
+    .remote-ended-note { margin: 14px 0; padding: 12px; border-radius: 14px; background: #E8EBF1; color: #14213D; text-align: center; font-weight: 600; }
+    .remote-private-notes { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: #FFF1CF; color: #3b2a00; white-space: pre-wrap; font-weight: 600; }
+  </style>
+</head>
+<body class="remote-body">
+  <div class="remote-wrap" id="remote-app" data-code="{{ presentation.join_code }}" data-token="{{ remote_token }}">
+    <!-- Sticky Top Header -->
+    <header class="remote-header">
+      <div class="remote-brand">
+        <img src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="">
+        <span>AgenticX Voice</span>
+      </div>
+      <div class="remote-live-pill">
+        <span class="remote-live-dot"></span>
+        <span id="remote-live-text">REMOTE LIVE</span>
+      </div>
+      <div class="remote-metrics">
+        <span>👥 <strong id="presence-count">1</strong> in room</span>
+        <span>📊 <strong id="votes-count">0</strong> answers</span>
+      </div>
+    </header>
+
+    <!-- Slide Details & Presenter Notes -->
+    <section class="remote-slide-card">
+      <div class="slide-meta-row">
+        <span class="slide-index-pill" id="slide-index-pill">Slide -- / --</span>
+        <span class="slide-type-pill" id="slide-type-pill">POLL</span>
+      </div>
+      <h1 class="remote-question" id="remote-question">Connecting to presentation…</h1>
+      
+      <!-- Cheat Sheet Notes -->
+      <div class="remote-notes-box" id="remote-notes-box">
+        <h5>Presenter Guide</h5>
+        <div id="private-notes" class="remote-private-notes" hidden></div>
+        <div id="notes-content">Loading slide data…</div>
+      </div>
+    </section>
+
+    <section class="remote-start-card" id="remote-start-card" hidden>
+      <p id="remote-start-text">Your audience is waiting. Start when you are ready.</p>
+      <button class="remote-start-btn" id="remote-start-btn" type="button">▶ START PRESENTATION</button>
+    </section>
+    <p class="remote-ended-note" id="remote-ended-note" hidden>Session ended. Open the presenter screen to run it again.</p>
+
+    <!-- Large Thumb Navigation -->
+    <div class="remote-nav-grid">
+      <button class="thumb-nav-btn prev-btn" id="remote-prev-btn" type="button">
+        <span>◀ PREV</span>
+        <span class="btn-sub">Previous Slide</span>
+      </button>
+      <button class="thumb-nav-btn next-btn" id="remote-next-btn" type="button">
+        <span>NEXT ▶</span>
+        <span class="btn-sub">Next Slide</span>
+      </button>
+    </div>
+
+    <!-- Quick Action Grid -->
+    <div class="remote-actions-grid">
+      <button class="action-touch-btn" id="remote-toggle-lock" type="button">
+        <span id="lock-icon">🔒</span> <span id="lock-label">Lock Voting</span>
+      </button>
+      <button class="action-touch-btn" id="remote-toggle-results" type="button">
+        <span>👁</span> <span id="results-label">Hide Results</span>
+      </button>
+    </div>
+
+    <!-- Timer Control -->
+    <section class="remote-timer-card">
+      <div class="timer-top-row">
+        <div class="timer-clock" id="remote-timer-clock">00:30</div>
+        <div class="timer-presets">
+          <button class="preset-pill" data-time="15" type="button">15s</button>
+          <button class="preset-pill active" data-time="30" type="button">30s</button>
+          <button class="preset-pill" data-time="60" type="button">60s</button>
+        </div>
+      </div>
+      <div class="timer-btn-row">
+        <button class="btn-timer-toggle" id="remote-timer-toggle" type="button">▶ Start Timer</button>
+        <button class="btn-timer-reset" id="remote-timer-reset" type="button">↺ Reset</button>
+      </div>
+    </section>
+
+    <div class="remote-status">
+      Connected to <strong>{{ presentation.title }}</strong> · Instant Live WebSocket Sync
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      const app = document.getElementById("remote-app");
+      const code = app.dataset.code;
+      const token = app.dataset.token;
+      let ws = null;
+      let state = null;
+      let resultsHidden = false;
+      let timerRunning = false;
+      let timerDuration = 30;
+      let timerRemaining = 30;
+      let timerInterval = null;
+
+      // Haptic feedback helper
+      function haptic() {
+        if ("vibrate" in navigator) {
+          try { navigator.vibrate(20); } catch(e) {}
+        }
+      }
+
+      function send(type, payload) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(Object.assign({ type: type }, payload || {})));
+          haptic();
+        }
+      }
+
+      function connect() {
+        const proto = location.protocol === "https:" ? "wss" : "ws";
+        const url = proto + "://" + location.host + "/ws/p/" + code + "/?token=" + encodeURIComponent(token);
+        ws = new WebSocket(url);
+
+        ws.onopen = () => {
+          document.getElementById("remote-live-text").textContent = "REMOTE CONNECTED";
+        };
+
+        ws.onmessage = (event) => {
+          const msg = JSON.parse(event.data);
+          if (msg.type === "state") {
+            state = msg;
+            renderRemote();
+          } else if (msg.type === "results" && state && state.slide && state.slide.id === msg.slide_id) {
+            state.slide.results = msg.results;
+            updateMetrics();
+          } else if (msg.type === "presence") {
+            document.getElementById("presence-count").textContent = msg.count || 1;
+          } else if (msg.type === "timer") {
+            handleRemoteTimer(msg);
+          } else if (msg.type === "toggle_results") {
+            resultsHidden = Boolean(msg.hidden);
+            document.getElementById("results-label").textContent = resultsHidden ? "Show Results" : "Hide Results";
+          }
+        };
+
+        ws.onclose = () => {
+          document.getElementById("remote-live-text").textContent = "RECONNECTING…";
+          setTimeout(connect, 1500);
+        };
+      }
+
+      function updateMetrics() {
+        if (!state) return;
+        const totalVotes = (state.slide && state.slide.results && state.slide.results.total) || 0;
+        document.getElementById("votes-count").textContent = totalVotes;
+      }
+
+      let lastNotes = { id: null, text: "" };
+      function renderRemote() {
+        if (!state) return;
+        const s = state.slide;
+        const startCard = document.getElementById("remote-start-card");
+        startCard.hidden = state.status !== "lobby";
+        document.getElementById("remote-ended-note").hidden = state.status !== "ended";
+        const pn = document.getElementById("private-notes");
+        let ntext = s ? (s.notes || "") : "";
+        if (s && s.notes_known === false && lastNotes.id === s.id) ntext = lastNotes.text;
+        else if (s) lastNotes = { id: s.id, text: ntext };
+        pn.textContent = ntext ? "📝 " + ntext : "";
+        pn.hidden = !ntext;
+        const total = state.total || 0;
+        const idx = (state.index || 0) + 1;
+
+        document.getElementById("slide-index-pill").textContent = "Slide " + idx + " / " + total;
+        document.getElementById("presence-count").textContent = state.presence || 1;
+
+        if (!s) {
+          document.getElementById("remote-question").textContent = "No slides in presentation";
+          document.getElementById("notes-content").textContent = "Add slides from the editor";
+          return;
+        }
+
+        document.getElementById("slide-type-pill").textContent = (s.type || "POLL").toUpperCase();
+        document.getElementById("remote-question").textContent = s.question;
+        updateMetrics();
+
+        // Lock button status
+        const lockBtn = document.getElementById("remote-toggle-lock");
+        const lockIcon = document.getElementById("lock-icon");
+        const lockLabel = document.getElementById("lock-label");
+        if (s.voting_open) {
+          lockBtn.classList.remove("active-lock");
+          lockIcon.textContent = "🔒";
+          lockLabel.textContent = "Lock Voting";
+        } else {
+          lockBtn.classList.add("active-lock");
+          lockIcon.textContent = "🔓";
+          lockLabel.textContent = "Unlock Voting";
+        }
+
+        // Presenter Notes Content
+        const notesBox = document.getElementById("notes-content");
+        if (s.type === "quiz") {
+          let html = '<ul class="remote-notes-list">';
+          (s.options || []).forEach(opt => {
+            const correct = opt.is_correct ? ' class="is-correct-opt"' : '';
+            html += '<li' + correct + '>' + opt.text + (opt.is_correct ? ' (✓ Correct Answer)' : '') + '</li>';
+          });
+          html += '</ul>';
+          notesBox.innerHTML = html;
+        } else if (s.type === "scale") {
+          notesBox.innerHTML = 'Scale range: <strong>' + (s.scale_min || 1) + ' (' + (s.min_label || 'Min') + ')</strong> to <strong>' + (s.scale_max || 5) + ' (' + (s.max_label || 'Max') + ')</strong>';
+        } else if (s.type === "poll" || s.type === "ranking") {
+          let html = '<ul class="remote-notes-list">';
+          (s.options || []).forEach(opt => {
+            html += '<li>' + opt.text + '</li>';
+          });
+          html += '</ul>';
+          notesBox.innerHTML = html;
+        } else if (s.type === "wordcloud") {
+          notesBox.innerHTML = 'Audience submits short words/phrases. Top answers appear largest in live cloud.';
+        } else if (s.type === "qa") {
+          notesBox.innerHTML = 'Live Q&A: Attendees submit questions and upvote peer questions.';
+        } else {
+          notesBox.innerHTML = 'Interactive question ready for audience participation.';
+        }
+      }
+
+      // Nav controls
+      document.getElementById("remote-start-btn").onclick = () => send("start");
+      document.getElementById("remote-next-btn").onclick = () => send("next");
+      document.getElementById("remote-prev-btn").onclick = () => send("prev");
+
+      // Lock toggle
+      document.getElementById("remote-toggle-lock").onclick = () => send("toggle_voting");
+
+      // Toggle results
+      document.getElementById("remote-toggle-results").onclick = () => {
+        resultsHidden = !resultsHidden;
+        document.getElementById("results-label").textContent = resultsHidden ? "Show Results" : "Hide Results";
+        send("toggle_results", { hidden: resultsHidden });
+      };
+
+      // Timer Controls
+      const timerClock = document.getElementById("remote-timer-clock");
+      const timerToggle = document.getElementById("remote-timer-toggle");
+      const timerReset = document.getElementById("remote-timer-reset");
+      const presetBtns = document.querySelectorAll(".preset-pill");
+
+      presetBtns.forEach(btn => {
+        btn.onclick = () => {
+          presetBtns.forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          timerDuration = parseInt(btn.dataset.time, 10);
+          timerRemaining = timerDuration;
+          updateClockDisplay();
+        };
+      });
+
+      function updateClockDisplay() {
+        const mins = Math.floor(timerRemaining / 60);
+        const secs = timerRemaining % 60;
+        timerClock.textContent = (mins < 10 ? "0" : "") + mins + ":" + (secs < 10 ? "0" : "") + secs;
+      }
+
+      timerToggle.onclick = () => {
+        if (!timerRunning) {
+          send("timer", { action: "start", duration: timerRemaining });
+        } else {
+          send("timer", { action: "pause", duration: timerRemaining });
+        }
+      };
+
+      timerReset.onclick = () => {
+        send("timer", { action: "reset", duration: timerDuration });
+      };
+
+      function handleRemoteTimer(msg) {
+        if (msg.action === "start") {
+          timerRemaining = msg.duration;
+          timerRunning = true;
+          timerToggle.textContent = "⏸ Pause Timer";
+          clearInterval(timerInterval);
+          timerInterval = setInterval(() => {
+            timerRemaining--;
+            if (timerRemaining <= 0) {
+              timerRemaining = 0;
+              timerRunning = false;
+              clearInterval(timerInterval);
+              timerToggle.textContent = "▶ Start Timer";
+            }
+            updateClockDisplay();
+          }, 1000);
+        } else if (msg.action === "pause") {
+          timerRunning = false;
+          clearInterval(timerInterval);
+          timerToggle.textContent = "▶ Resume Timer";
+        } else if (msg.action === "reset") {
+          timerRunning = false;
+          clearInterval(timerInterval);
+          timerRemaining = msg.duration || timerDuration;
+          timerToggle.textContent = "▶ Start Timer";
+          updateClockDisplay();
+        }
+      }
+
+      connect();
+    })();
+  </script>
+</body>
+</html>

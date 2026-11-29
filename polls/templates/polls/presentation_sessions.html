@@ -1,0 +1,69 @@
+{% extends "polls/base.html" %}
+{% block title %}Session archive · {{ presentation.title }} · AgenticX Voice{% endblock %}
+{% block content %}
+<div class="sessions-page">
+{% include "polls/_presentation_tabs.html" %}
+<header class="page-heading sessions-hero" data-motion="rise">
+  <div>
+    <a class="back-link" href="{% url 'manage' presentation.pk %}">← Back to editor</a>
+    <span class="eyebrow">SESSION ARCHIVE</span>
+    <h1>Past runs</h1>
+    <p class="muted">A record of audience activity for <strong>{{ presentation.title }}</strong>.</p>
+  </div>
+  <div class="sessions-hero-actions">
+    <a class="btn secondary" href="{% url 'manage' presentation.pk %}">Open editor</a>
+    <a class="btn" href="{% url 'present' presentation.pk %}"><span aria-hidden="true">▶</span> Launch live</a>
+  </div>
+</header>
+
+<section class="sessions-list-grid" aria-label="Archived sessions" data-motion="rise">
+  {% for s in sessions %}
+    <article class="card session-run-card">
+      <div class="session-run-header">
+        <div>
+          <span class="badge session-run-badge">RUN #{{ forloop.revcounter }}</span>
+          <h2>{{ s.name }}</h2>
+          <span class="muted">Archived {{ s.created_at|date:"F d, Y · H:i" }} UTC</span>
+        </div>
+        <div class="session-run-metrics">
+          <div>
+            <strong>{{ s.total_responses }}</strong>
+            <span>Responses</span>
+          </div>
+          <div>
+            <strong>{{ s.total_participants }}</strong>
+            <span>Participants</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="session-run-actions">
+        <a class="btn small" href="{% url 'presentation_session_detail' presentation.pk s.pk %}">View results</a>
+        <a class="btn secondary small" href="{% url 'presentation_session_export' presentation.pk s.pk %}">Download CSV</a>
+      </div>
+
+      <!-- Slides Snapshot Summary -->
+      <div class="session-snapshot">
+        <h3>Questions snapshot</h3>
+        <ul>
+          {% for q in s.data_snapshot.slides %}
+            <li>
+              <strong>{{ q.question }}</strong> <span class="muted">({{ q.type|upper }} · {{ q.results.total }} answers)</span>
+            </li>
+          {% empty %}
+            <li class="muted">No slide details recorded.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </article>
+  {% empty %}
+    <div class="card empty-state sessions-empty-state">
+      <span class="eyebrow">NO ARCHIVED SESSIONS YET</span>
+      <h2>Your session history starts here.</h2>
+      <p class="muted">When you finish a live run, archive it to preserve the audience snapshot and prepare for the next event.</p>
+      <a class="btn" href="{% url 'manage' presentation.pk %}">Return to editor</a>
+    </div>
+  {% endfor %}
+</section>
+</div>
+{% endblock %}
