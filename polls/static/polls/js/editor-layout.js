@@ -59,7 +59,12 @@
     if (!selected || selected.hidden || !document.body.contains(selected)) {
       selected = null;
       var saved = null;
-      try { saved = sessionStorage.getItem(KEY); } catch (e) {}
+      try {
+        // a slide was just created from the type picker: open the newest one
+        var LAST = "editor-select-last-" + location.pathname;
+        if (sessionStorage.getItem(LAST)) { sessionStorage.removeItem(LAST); saved = all[all.length - 1].dataset.slideId; }
+        else saved = sessionStorage.getItem(KEY);
+      } catch (e) {}
       var back = saved && all.filter(function (c) { return c.dataset.slideId === saved; })[0];
       select(back || all[0]);
     } else render(selected);

@@ -37,7 +37,7 @@
   <section class="editor-main" id="panel-slides" aria-labelledby="questions-heading">
     <header class="section-heading editor-section-heading slides-heading">
       <h2 id="questions-heading">Slides <span class="count-badge" id="slides-count-badge">{{ slides|length }}</span></h2>
-      <button class="btn small add-slide-btn" type="button" id="add-slide-btn">+ Add slide</button>
+      <button class="btn small add-slide-btn" type="button" id="add-slide-btn">+ New slide</button>
     </header>
 
     <div id="slides-list" class="slides-list">
@@ -175,8 +175,8 @@
     <!-- Add Question Form with Dynamic Multi-Option Inputs -->
     <section class="card add-question-card" id="add-panel" data-motion="rise"{% if slides %} hidden{% endif %}>
       <span class="eyebrow">BUILD YOUR FLOW</span>
-      <div class="add-head"><h2>Add a question</h2>{% if slides %}<button class="btn secondary small" type="button" id="add-cancel-btn">Back to editing</button>{% endif %}</div>
-      <p class="muted">Choose a format, then make it yours.</p>
+      <div class="add-head"><h2>Choose a slide type</h2>{% if slides %}<button class="btn secondary small" type="button" id="add-cancel-btn">Back to editing</button>{% endif %}</div>
+      <p class="muted">Pick a type and the slide is created from its template. Each slide keeps its own type and settings.</p>
       <form method="post" id="slide-form" enctype="multipart/form-data">
         {% csrf_token %}
         {{ form.non_field_errors }}
@@ -327,7 +327,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'polls/js/editor-layout.js' %}?v=3" defer></script>
+<script src="{% static 'polls/js/editor-layout.js' %}?v=4" defer></script>
 <script>
   // -------------------------------------------------------------
   // Dynamic Multi-Option Input Builder Helper
@@ -828,5 +828,61 @@
   document.getElementById("modal-copy-url-btn").onclick = () => {
     navigator.clipboard.writeText(fullJoinUrl).then(() => showToast("Direct link copied!"));
   };
+
+  // ---- New slide: picking a type creates that slide straight away from a template.
+  //      Every slide keeps its own type; Pin on image (needs a picture) and the form-field types keep the full form.
+  (function () {
+    const form = document.getElementById("slide-form");
+    const select = document.getElementById("id_type");
+    const grid = form && form.querySelector(".type-grid");
+    const q = document.getElementById("id_question");
+    if (!form || !select || !grid || !q) return;
+
+    // everything below the type picker becomes "details", shown only when the form is really needed
+    const wrap = document.createElement("div");
+    wrap.id = "add-fields";
+    wrap.hidden = true;
+    const more = form.querySelector(".type-more");
+    let node = more ? more.nextSibling : grid.nextSibling;
+    while (node) { const nxt = node.nextSibling; wrap.appendChild(node); node = nxt; }
+    form.appendChild(wrap);
+
+    const TEMPLATES = {
+      poll: ["New poll question", ["Option 1", "Option 2", "Option 3"]],
+      quiz: ["New quiz question", ["Option 1", "Option 2", "Option 3", "Option 4"]],
+      wordcloud: ["What word comes to mind?"],
+      text: ["What are your thoughts?"],
+      qa: ["Ask us anything"],
+      ranking: ["Rank these items", ["Item 1", "Item 2", "Item 3"]],
+      scale: ["How would you rate this?"],
+      truefalse: ["True or false?", ["True", "False"]],
+      content: ["Key points", ["Point 1", "Point 2"]],
+      points100: ["Share 100 points across the options", ["Option 1", "Option 2", "Option 3"]],
+    };
+    let fromTile = false;
+    grid.addEventListener("click", () => { fromTile = true; setTimeout(() => { fromTile = false; }, 0); }, true);
+
+    select.addEventListener("change", () => {
+      const t = select.value;
+      if (fromTile && TEMPLATES[t]) {
+        const tpl = TEMPLATES[t];
+        q.value = tpl[0];
+        if (tpl[1]) {
+          addBuilder.clear();
+          tpl[1].forEach((text, i) => addBuilder.createRow(text, i === 0));
+        }
+        updateAddForm();
+        try { sessionStorage.setItem("editor-select-last-" + location.pathname, "1"); } catch (e) {}
+        wrap.hidden = true;
+        form.requestSubmit();
+      } else {
+        // pin / form-field types / chosen from the full list: show the form
+        wrap.hidden = false;
+        if (q) q.focus();
+      }
+    });
+    const reset = () => { wrap.hidden = true; };
+    document.getElementById("add-slide-btn")?.addEventListener("click", reset);
+  })();
 </script>
 {% endblock %}
