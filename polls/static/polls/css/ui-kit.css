@@ -713,10 +713,7 @@ table { max-width: 100%; }
 .editor-layout .question-card .drag-handle, .editor-layout .question-card .question-number { grid-row: 1; }
 .editor-layout .question-card .question-content { grid-column: 3; grid-row: 1; min-width: 0; }
 .editor-layout .question-card .slide-question-title { font-size: .92rem; margin: 2px 0 0; overflow-wrap: anywhere; }
-.editor-layout .question-card .question-tools { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ux-line); }
-.editor-layout.is-enhanced .question-card:not(.is-selected) .question-tools { display: none; }
 .editor-layout .question-card.is-selected { border-color: var(--ux-amber); box-shadow: 0 0 0 2px rgba(255, 176, 32, .35); }
-.editor-layout .question-tools .icon-button { min-width: 40px; min-height: 40px; }
 /* preview */
 .preview-stage { min-height: 340px; border-radius: var(--ux-r-lg); padding: 28px; display: flex; flex-direction: column; gap: 14px; justify-content: center; overflow: hidden; }
 .preview-stage h2 { font-size: clamp(1.3rem, 2.2vw, 1.9rem); margin: 0; overflow-wrap: anywhere; }
@@ -899,3 +896,36 @@ table { max-width: 100%; }
   .pres-table td[data-label="Presentation"] { display: block; }
   .pres-table .cell-actions { justify-content: flex-start; padding-top: 8px; }
 }
+
+/* ===== Editor: slide cards with menu, inline edit panel, preview navigation ===== */
+.editor-layout .question-card { grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; }
+.editor-layout .question-card .question-content { grid-column: 3; }
+.editor-layout .question-card .card-menu { grid-column: 4; grid-row: 1; }
+.card-menu > summary.icon-button { min-width: 40px; min-height: 40px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--ux-line); background: #fff; font-weight: 800; }
+.card-menu .more-menu-list { min-width: 170px; }
+.card-menu .more-menu-list form { margin: 0; }
+.card-menu .more-menu-list button[disabled] { opacity: .4; cursor: default; }
+.editor-layout .question-card .question-meta { margin-bottom: 2px; }
+.editor-layout .editor-main { overflow: visible; max-height: none; }
+.edit-card { padding: 16px; }
+.edit-card-head, .add-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.edit-card-head h2, .add-head h2 { margin: 0; font-size: 1.15rem; }
+.edit-card-tools { display: flex; gap: 6px; }
+.edit-card-tools .icon-button { min-width: 40px; min-height: 40px; }
+.edit-card .form-label { display: block; font-weight: 700; font-size: .85rem; margin-bottom: 4px; color: var(--ux-navy); }
+.edit-card input[type="text"], .edit-card input[type="number"], .edit-card textarea { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--ux-line); border-radius: var(--ux-r-sm); font: inherit; background: #fff; }
+.edit-card .req { color: #B42318; }
+.edit-card .char-count { display: block; text-align: right; font-variant-numeric: tabular-nums; }
+.edit-card .edit-type-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 12px; }
+.edit-card .edit-type-row .form-label { margin: 0; }
+.edit-scale-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.edit-card-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--ux-line); }
+.preview-bar .count-chip { background: #fff; border: 1px solid var(--ux-line); border-radius: 999px; padding: 4px 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.preview-options { counter-reset: opt; }
+.preview-options li { counter-increment: opt; display: flex; align-items: center; gap: 10px; }
+.preview-options li::before { content: counter(opt, upper-alpha); flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #E9ECF2; color: var(--ux-navy); font-size: .8rem; font-weight: 800; }
+.preview-options li.is-correct { background: #E7F7EF; }
+.preview-options li.is-correct::before { background: #0F7B5F; color: #fff; }
+.preview-stage { min-height: 380px; }
+.editor-layout .question-card { position: relative; }
+.editor-layout .question-card:has(details[open]) { z-index: 30; }

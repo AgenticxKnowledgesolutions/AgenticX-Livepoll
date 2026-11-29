@@ -25,7 +25,7 @@
     qEl.textContent = (card.querySelector(".slide-question-title") || {}).textContent || "";
     var badge = card.querySelector(".question-meta .badge");
     typeEl.textContent = badge ? badge.textContent.trim() : "";
-    countEl.textContent = "Question " + (all.indexOf(card) + 1) + " of " + all.length;
+    countEl.textContent = (all.indexOf(card) + 1) + " / " + all.length;
     optsEl.innerHTML = "";
     var items = card.querySelectorAll(".question-options li");
     Array.prototype.forEach.call(items, function (li, i) {
@@ -40,19 +40,29 @@
     hintEl.textContent = items.length ? "" : (summary ? summary.textContent.trim() : "");
   }
 
-  function select(card) {
-    if (!card || card === selected) return;
+  var KEY = "editor-slide-" + location.pathname;
+
+  function select(card, force) {
+    if (!card || (card === selected && !force)) return;
+    var changed = card !== selected;
     if (selected) selected.classList.remove("is-selected");
     selected = card;
     card.classList.add("is-selected");
     render(card);
+    try { sessionStorage.setItem(KEY, card.dataset.slideId); } catch (e) {}
+    if (changed) document.dispatchEvent(new CustomEvent("slideselect", { detail: card }));
   }
 
   function ensureSelection() {
     var all = cards();
     if (!all.length) { selected = null; return; }
-    if (!selected || selected.hidden || !document.body.contains(selected)) { selected = null; select(all[0]); }
-    else render(selected);
+    if (!selected || selected.hidden || !document.body.contains(selected)) {
+      selected = null;
+      var saved = null;
+      try { saved = sessionStorage.getItem(KEY); } catch (e) {}
+      var back = saved && all.filter(function (c) { return c.dataset.slideId === saved; })[0];
+      select(back || all[0]);
+    } else render(selected);
   }
 
   list.addEventListener("click", function (e) {
@@ -93,6 +103,53 @@
     var q = document.getElementById("id_question");
     if (q) { q.scrollIntoView({ block: "center" }); q.focus(); }
   });
+
+  function step(delta) {
+    var all = cards();
+    var i = all.indexOf(selected) + delta;
+    if (i >= 0 && i < all.length) select(all[i]);
+  }
+  var prevBtn = document.getElementById("preview-prev");
+  var nextBtn = document.getElementById("preview-next");
+  if (prevBtn) prevBtn.addEventListener("click", function () { step(-1); });
+  if (nextBtn) nextBtn.addEventListener("click", function () { step(1); });
+
+  // live preview while editing: read the edit form, not the saved card
+  function renderDraft() {
+    var f = document.getElementById("edit-slide-form");
+    if (!f || !stage || !selected) return;
+    var q = document.getElementById("edit-slide-question");
+    if (q) qEl.textContent = q.value;
+    var og = document.getElementById("edit-group-options");
+    if (og && !og.hidden) {
+      optsEl.innerHTML = "";
+      var rows = f.querySelectorAll("#edit-options-list .option-builder-row");
+      var quiz = document.getElementById("edit-slide-type").value === "quiz";
+      Array.prototype.forEach.call(rows, function (row) {
+        var t = row.querySelector(".option-text-input");
+        var r = row.querySelector(".quiz-radio");
+        if (!t || !t.value.trim()) return;
+        var li = document.createElement("li");
+        li.textContent = t.value.trim();
+        if (quiz && r && r.checked) li.classList.add("is-correct");
+        optsEl.appendChild(li);
+      });
+      hintEl.textContent = "";
+    }
+  }
+  var editFormEl = document.getElementById("edit-slide-form");
+  if (editFormEl) {
+    editFormEl.addEventListener("input", renderDraft);
+    editFormEl.addEventListener("change", renderDraft);
+    var ol = document.getElementById("edit-options-list");
+    if (ol) new MutationObserver(function () { window.requestAnimationFrame(renderDraft); }).observe(ol, { childList: true });
+  }
+
+  window.EditorLayout = {
+    select: select,
+    renderDraft: renderDraft,
+    showSettings: function () { setPanel("settings"); }
+  };
 
   ensureSelection();
 })();

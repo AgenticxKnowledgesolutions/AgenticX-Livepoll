@@ -3,7 +3,6 @@
 {% block title %}{{ presentation.title }} · AgenticX Voice{% endblock %}
 {% block content %}
 <div class="editor-page">
-{% include "polls/_presentation_tabs.html" %}
 <header class="editor-bar" data-motion="rise">
   <div class="editor-bar-title">
     <a class="back-link" href="{% url 'presentations_list' %}">← Presentations</a>
@@ -26,6 +25,7 @@
     {% endif %}
   </nav>
 </header>
+{% include "polls/_presentation_tabs.html" %}
 
 <div class="editor-tabs" id="editor-tabs" role="tablist" aria-label="Editor panels">
   <button type="button" role="tab" data-panel="slides" aria-selected="true">Slides</button>
@@ -72,23 +72,26 @@
               <p class="muted question-summary">Up to 3 answers per audience member</p>
             {% endif %}
           </div>
-          <div class="question-tools">
-            <button class="icon-button reorder-up-btn" type="button" data-slide-id="{{ slide.pk }}" title="Move question up" aria-label="Move question up" {% if forloop.first %}disabled{% endif %}>▲</button>
-            <button class="icon-button reorder-down-btn" type="button" data-slide-id="{{ slide.pk }}" title="Move question down" aria-label="Move question down" {% if forloop.last %}disabled{% endif %}>▼</button>
-            <button class="icon-button edit-slide-btn" type="button" data-slide-id="{{ slide.pk }}" title="Edit question" aria-label="Edit question">✎</button>
-            <form method="post" action="{% url 'slide_duplicate' slide.pk %}" style="display:inline;">
-              {% csrf_token %}
-              <button class="icon-button" type="submit" aria-label="Duplicate question" title="Duplicate question">⧉</button>
-            </form>
-            <form method="post" action="{% url 'slide_reset' slide.pk %}" onsubmit="return confirm('Clear all answers for this question?');" style="display:inline;">
-              {% csrf_token %}
-              <button class="icon-button" type="submit" aria-label="Reset answers" title="Reset answers">↻</button>
-            </form>
-            <form method="post" action="{% url 'slide_delete' slide.pk %}" class="js-delete-slide" style="display:inline;">
-              {% csrf_token %}
-              <button class="icon-button danger-icon" type="submit" aria-label="Delete question" title="Delete question">×</button>
-            </form>
-          </div>
+          <details class="more-menu card-menu">
+            <summary class="icon-button" aria-label="Slide options" title="Slide options">⋯</summary>
+            <div class="more-menu-list question-tools" role="menu">
+              <button class="reorder-up-btn" type="button" data-slide-id="{{ slide.pk }}" {% if forloop.first %}disabled{% endif %}>Move up</button>
+              <button class="reorder-down-btn" type="button" data-slide-id="{{ slide.pk }}" {% if forloop.last %}disabled{% endif %}>Move down</button>
+              <button class="edit-slide-btn" type="button" data-slide-id="{{ slide.pk }}">Edit question</button>
+              <form method="post" action="{% url 'slide_duplicate' slide.pk %}" class="js-dup-slide">
+                {% csrf_token %}
+                <button type="submit">Duplicate</button>
+              </form>
+              <form method="post" action="{% url 'slide_reset' slide.pk %}" onsubmit="return confirm('Clear all answers for this question?');">
+                {% csrf_token %}
+                <button type="submit">Reset answers</button>
+              </form>
+              <form method="post" action="{% url 'slide_delete' slide.pk %}" class="js-delete-slide">
+                {% csrf_token %}
+                <button class="is-danger" type="submit">Delete</button>
+              </form>
+            </div>
+          </details>
         </article>
       {% empty %}
         <div class="card empty-questions" data-motion="rise">
@@ -110,8 +113,10 @@
       <p class="preview-hint" id="preview-hint"></p>
     </div>
     <div class="preview-bar">
-      <span class="muted" id="preview-count"></span>
-      <button class="btn secondary small" type="button" id="preview-edit">Edit question</button>
+      <button class="btn secondary small" type="button" id="preview-prev">← Previous</button>
+      <span class="count-chip" id="preview-count"></span>
+      <button class="btn secondary small" type="button" id="preview-next">Next →</button>
+      <button class="btn secondary small" type="button" id="preview-edit" hidden>Edit question</button>
     </div>
     {% else %}
     <div class="card empty-questions"><h3>Your audience is waiting for a question.</h3><p class="muted">Add a question from the right panel and it will appear here.</p></div>
@@ -119,10 +124,58 @@
   </section>
 
   <aside class="editor-sidebar" id="panel-settings" aria-label="Question type, options and presentation settings">
+    <section class="card edit-card" id="edit-panel" aria-labelledby="edit-panel-title"{% if not slides %} hidden{% endif %}>
+      <header class="edit-card-head">
+        <h2 id="edit-panel-title">Edit question</h2>
+        <div class="edit-card-tools">
+          <button class="icon-button" type="button" id="edit-dup-btn" title="Duplicate this slide" aria-label="Duplicate this slide">⧉</button>
+          <button class="icon-button danger-icon" type="button" id="edit-del-btn" title="Delete this slide" aria-label="Delete this slide">×</button>
+        </div>
+      </header>
+      <form method="post" id="edit-slide-form" action="" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="type" id="edit-slide-type" value="">
+        <p class="edit-type-row"><span class="form-label">Question type</span> <span class="badge" id="edit-type-label"></span></p>
+        <p>
+          <label class="form-label" for="edit-slide-question">Question <span class="req" aria-hidden="true">*</span></label>
+          <input type="text" id="edit-slide-question" name="question" maxlength="300" required>
+          <small class="muted char-count" id="edit-question-count">0 / 300</small>
+        </p>
+        <div id="edit-group-options">
+          <span class="form-label">Options <span class="req" aria-hidden="true">*</span></span>
+          <span class="quiz-hint-pill" id="edit-quiz-hint" style="display:none;">✓ Select the radio button next to the correct answer.</span>
+          <div id="edit-options-list" class="options-builder-list"></div>
+          <button type="button" class="btn secondary small full-width" id="edit-add-option-btn">＋ Add option</button>
+          <textarea name="options" id="edit-hidden-options" style="display:none;"></textarea>
+        </div>
+        <div id="edit-group-scale" hidden>
+          <div class="scale-fields edit-scale-grid">
+            <p><label for="edit-scale-min">From</label><input type="number" id="edit-scale-min" name="scale_min" min="0" max="9" value="1"></p>
+            <p><label for="edit-scale-max">To</label><input type="number" id="edit-scale-max" name="scale_max" min="1" max="10" value="5"></p>
+          </div>
+          <p><label for="edit-scale-min-label">Low label</label><input type="text" id="edit-scale-min-label" name="scale_min_label" placeholder="e.g. Not at all"></p>
+          <p><label for="edit-scale-max-label">High label</label><input type="text" id="edit-scale-max-label" name="scale_max_label" placeholder="e.g. Very much"></p>
+        </div>
+        <p id="edit-group-explanation" hidden>
+          <label class="form-label" for="edit-explanation">Explanation (shown with the correct answer)</label>
+          <textarea id="edit-explanation" name="explanation" rows="2" maxlength="1000" placeholder="Why is this the right answer?"></textarea>
+        </p>
+        <p>
+          <label class="form-label" for="edit-notes">Presenter notes (private)</label>
+          <textarea id="edit-notes" name="notes" rows="2" maxlength="2000" placeholder="Only you see these, on the presenter screen and the phone remote."></textarea>
+        </p>
+        <p class="muted small-text check-row"><input type="checkbox" id="edit-required" name="required"> <label for="edit-required">Required question (self-paced forms only)</label></p>
+        <div class="edit-card-foot">
+          <button class="btn secondary" type="button" id="edit-modal-cancel-btn">Cancel</button>
+          <button class="btn" type="submit">Save changes</button>
+        </div>
+      </form>
+    </section>
+
     <!-- Add Question Form with Dynamic Multi-Option Inputs -->
-    <section class="card add-question-card" data-motion="rise">
+    <section class="card add-question-card" id="add-panel" data-motion="rise"{% if slides %} hidden{% endif %}>
       <span class="eyebrow">BUILD YOUR FLOW</span>
-      <h2>Add a question</h2>
+      <div class="add-head"><h2>Add a question</h2>{% if slides %}<button class="btn secondary small" type="button" id="add-cancel-btn">Back to editing</button>{% endif %}</div>
       <p class="muted">Choose a format, then make it yours.</p>
       <form method="post" id="slide-form" enctype="multipart/form-data">
         {% csrf_token %}
@@ -236,71 +289,6 @@
   </aside>
 </div>
 
-<!-- Edit Slide Modal -->
-<div class="modal-overlay" id="edit-slide-modal" hidden>
-  <div class="modal-box">
-    <div class="modal-header">
-      <h3>Edit Question</h3>
-      <button class="modal-close-btn" type="button" id="edit-modal-close-btn" aria-label="Close">✕</button>
-    </div>
-    <form method="post" id="edit-slide-form" action="" enctype="multipart/form-data">
-      {% csrf_token %}
-      <div class="modal-body">
-        <input type="hidden" name="type" id="edit-slide-type" value="">
-        <p>
-          <label for="edit-slide-question" style="font-weight:600;display:block;margin-bottom:6px;">Question text</label>
-          <input type="text" id="edit-slide-question" name="question" class="full-width" style="min-height:42px;padding:0 12px;border:1px solid var(--border);border-radius:var(--radius-sm);width:100%;" required>
-        </p>
-
-        <p>
-          <label for="edit-notes" style="font-weight:600;display:block;margin-bottom:6px;">Presenter notes (private)</label>
-          <textarea id="edit-notes" name="notes" rows="3" maxlength="2000" style="width:100%;" placeholder="Only you see these, on the presenter screen and the phone remote."></textarea>
-        </p>
-        <p id="edit-group-explanation" hidden>
-          <label for="edit-explanation" style="font-weight:600;display:block;margin-bottom:6px;">Explanation (shown with the correct answer)</label>
-          <textarea id="edit-explanation" name="explanation" rows="2" maxlength="1000" style="width:100%;" placeholder="Why is this the right answer?"></textarea>
-        </p>
-        <p class="muted small-text"><input type="checkbox" id="edit-required" name="required"> <label for="edit-required">Required question (self-paced forms only)</label></p>
-
-        <div id="edit-group-options">
-          <label style="font-weight:600;display:block;margin:12px 0 6px;">Answer Options</label>
-          <span class="quiz-hint-pill" id="edit-quiz-hint" style="display:none;">
-            ✓ Select the radio button next to the correct answer.
-          </span>
-          <div id="edit-options-list" class="options-builder-list"></div>
-          <button type="button" class="btn secondary small full-width" id="edit-add-option-btn">＋ Add option</button>
-          <textarea name="options" id="edit-hidden-options" style="display:none;"></textarea>
-        </div>
-
-        <div id="edit-group-scale" hidden style="margin-top:12px;">
-          <div class="scale-fields" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <p>
-              <label for="edit-scale-min">From</label>
-              <input type="number" id="edit-scale-min" name="scale_min" min="0" max="9" value="1">
-            </p>
-            <p>
-              <label for="edit-scale-max">To</label>
-              <input type="number" id="edit-scale-max" name="scale_max" min="1" max="10" value="5">
-            </p>
-          </div>
-          <p>
-            <label for="edit-scale-min-label">Low label</label>
-            <input type="text" id="edit-scale-min-label" name="scale_min_label" placeholder="e.g. Not at all">
-          </p>
-          <p>
-            <label for="edit-scale-max-label">High label</label>
-            <input type="text" id="edit-scale-max-label" name="scale_max_label" placeholder="e.g. Very much">
-          </p>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn secondary" type="button" id="edit-modal-cancel-btn">Cancel</button>
-        <button class="btn" type="submit">Save changes</button>
-      </div>
-    </form>
-  </div>
-</div>
-
 <!-- Share Modal -->
 <div class="modal-overlay" id="share-modal" hidden>
   <div class="modal-box">
@@ -339,7 +327,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'polls/js/editor-layout.js' %}?v=2" defer></script>
+<script src="{% static 'polls/js/editor-layout.js' %}?v=3" defer></script>
 <script>
   // -------------------------------------------------------------
   // Dynamic Multi-Option Input Builder Helper
@@ -504,15 +492,18 @@
   });
 
   // -------------------------------------------------------------
-  // Edit Question Modal Handling
+  // Edit Question panel (inline, right column)
   // -------------------------------------------------------------
-  const editModal = document.getElementById("edit-slide-modal");
+  const editPanel = document.getElementById("edit-panel");
+  const addPanel = document.getElementById("add-panel");
   const editForm = document.getElementById("edit-slide-form");
   const editQuestion = document.getElementById("edit-slide-question");
   const editTypeInput = document.getElementById("edit-slide-type");
   const editGroupOptions = document.getElementById("edit-group-options");
   const editGroupScale = document.getElementById("edit-group-scale");
   const editHiddenTextarea = document.getElementById("edit-hidden-options");
+  const editCount = document.getElementById("edit-question-count");
+  let editingId = null;
 
   const editBuilder = setupOptionBuilder(
     "edit-options-list",
@@ -522,48 +513,88 @@
     editHiddenTextarea
   );
 
+  function showPanel(which) {
+    if (editPanel) editPanel.hidden = which !== "edit";
+    if (addPanel) addPanel.hidden = which !== "add";
+  }
+
+  function updateQuestionCount() { if (editCount) editCount.textContent = editQuestion.value.length + " / 300"; }
+  editQuestion.addEventListener("input", updateQuestionCount);
+
+  function loadEdit(slideId) {
+    if (!slideId) return;
+    editingId = slideId;
+    return fetch("/slides/" + slideId + "/edit/")
+      .then((r) => r.json())
+      .then((data) => {
+        if (String(editingId) !== String(slideId)) return;
+        editForm.action = "/slides/" + slideId + "/edit/";
+        editQuestion.value = data.question;
+        editTypeInput.value = data.type;
+        const card = document.getElementById("slide-card-" + slideId);
+        const badge = card && card.querySelector(".question-meta .badge");
+        document.getElementById("edit-type-label").textContent = badge ? badge.textContent.trim() : data.type;
+        updateQuestionCount();
+
+        const isOptions = ["poll", "quiz", "dropdown", "checkboxes", "ranking", "points100", "truefalse", "content"].indexOf(data.type) !== -1;
+        document.getElementById("edit-notes").value = data.notes || "";
+        document.getElementById("edit-explanation").value = data.explanation || "";
+        document.getElementById("edit-group-explanation").hidden = data.type !== "quiz";
+        document.getElementById("edit-required").checked = Boolean(data.required);
+        editGroupOptions.hidden = !isOptions;
+        editGroupScale.hidden = (data.type !== "scale");
+
+        if (isOptions) {
+          editBuilder.clear();
+          if (data.options && data.options.length) {
+            data.options.forEach((opt) => editBuilder.createRow(opt.text, opt.is_correct));
+          } else {
+            editBuilder.createRow("Option 1", true);
+            editBuilder.createRow("Option 2", false);
+          }
+          editBuilder.updateTypeVisibility();
+        } else if (data.type === "scale") {
+          document.getElementById("edit-scale-min").value = data.scale_min || 1;
+          document.getElementById("edit-scale-max").value = data.scale_max || 5;
+          document.getElementById("edit-scale-min-label").value = data.scale_min_label || "";
+          document.getElementById("edit-scale-max-label").value = data.scale_max_label || "";
+        }
+        showPanel("edit");
+        if (window.EditorLayout) window.EditorLayout.renderDraft();
+      });
+  }
+
+  // selecting a slide in the list (see editor-layout.js) loads it into the panel
+  document.addEventListener("slideselect", (e) => { loadEdit(e.detail && e.detail.dataset.slideId); });
+
   document.querySelectorAll(".edit-slide-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const slideId = btn.dataset.slideId;
-      fetch("/slides/" + slideId + "/edit/")
-        .then((r) => r.json())
-        .then((data) => {
-          editForm.action = "/slides/" + slideId + "/edit/";
-          editQuestion.value = data.question;
-          editTypeInput.value = data.type;
-
-          const isOptions = ["poll", "quiz", "dropdown", "checkboxes", "ranking", "points100", "truefalse", "content"].indexOf(data.type) !== -1;
-          document.getElementById("edit-notes").value = data.notes || "";
-          document.getElementById("edit-explanation").value = data.explanation || "";
-          document.getElementById("edit-group-explanation").hidden = data.type !== "quiz";
-          document.getElementById("edit-required").checked = Boolean(data.required);
-          editGroupOptions.hidden = !isOptions;
-          editGroupScale.hidden = (data.type !== "scale");
-
-          if (isOptions) {
-            editBuilder.clear();
-            if (data.options && data.options.length) {
-              data.options.forEach((opt) => editBuilder.createRow(opt.text, opt.is_correct));
-            } else {
-              editBuilder.createRow("Option 1", true);
-              editBuilder.createRow("Option 2", false);
-            }
-            editBuilder.updateTypeVisibility();
-          } else if (data.type === "scale") {
-            document.getElementById("edit-scale-min").value = data.scale_min || 1;
-            document.getElementById("edit-scale-max").value = data.scale_max || 5;
-            document.getElementById("edit-scale-min-label").value = data.scale_min_label || "";
-            document.getElementById("edit-scale-max-label").value = data.scale_max_label || "";
-          }
-
-          window.openAnimatedModal(editModal);
-        });
+      const card = document.getElementById("slide-card-" + btn.dataset.slideId);
+      const d = btn.closest("details"); if (d) d.removeAttribute("open");
+      if (window.EditorLayout) window.EditorLayout.select(card, true);
+      loadEdit(btn.dataset.slideId);
+      if (window.EditorLayout) window.EditorLayout.showSettings();
     });
   });
 
-  document.getElementById("edit-modal-close-btn").onclick = () => { window.closeAnimatedModal(editModal); };
-  document.getElementById("edit-modal-cancel-btn").onclick = () => { window.closeAnimatedModal(editModal); };
+  document.getElementById("edit-modal-cancel-btn").onclick = () => { loadEdit(editingId); };
   editForm.addEventListener("submit", () => { editBuilder.syncHiddenTextarea(); });
+
+  // duplicate / delete the slide being edited: reuse the buttons in its card menu
+  document.getElementById("edit-dup-btn").onclick = () => {
+    const f = editingId && document.querySelector("#slide-card-" + editingId + " form.js-dup-slide");
+    if (f) f.requestSubmit();
+  };
+  document.getElementById("edit-del-btn").onclick = () => {
+    const f = editingId && document.querySelector("#slide-card-" + editingId + " form.js-delete-slide");
+    if (f) f.requestSubmit();
+  };
+
+  // "Add slide" opens the add-question form in the same column
+  const addSlideBtn = document.getElementById("add-slide-btn");
+  if (addSlideBtn) addSlideBtn.addEventListener("click", () => { showPanel("add"); });
+  const addCancel = document.getElementById("add-cancel-btn");
+  if (addCancel) addCancel.addEventListener("click", () => { showPanel("edit"); });
 
   // -------------------------------------------------------------
   // Slide Reordering (Up / Down)
