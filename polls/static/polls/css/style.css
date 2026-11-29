@@ -4037,7 +4037,7 @@ body[data-theme="linen"] .controls{
   border: 1.5px solid rgba(20, 33, 61, 0.12) !important;
   box-shadow: 0 12px 36px rgba(20, 33, 61, 0.14) !important;
   backdrop-filter: blur(12px) !important;
-  border-radius: 999px !important;
+  border-radius: 16px !important;
 }
 
 body[data-theme="linen"] .controls .btn{
