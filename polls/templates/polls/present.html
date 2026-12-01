@@ -104,6 +104,55 @@
       </div>
       <p id="hidden-note" class="muted small-text" hidden></p>
     </div>
+
+    <!-- Live Leaderboard Stage (Center stage overlay when toggled or on quiz finish) -->
+    <div id="live-leaderboard-stage" class="live-leaderboard-stage" style="display:none;" aria-live="polite">
+      <div class="lb-stage-card">
+        <header class="lb-stage-header">
+          <div class="lb-stage-title-wrap">
+            <span class="lb-trophy-badge" aria-hidden="true">🏆</span>
+            <div>
+              <h2 class="lb-stage-title">Live Leaderboard</h2>
+              <p class="lb-stage-subtitle" id="lb-stage-subtitle">Top scoring participants</p>
+            </div>
+          </div>
+          <button type="button" class="lb-stage-close-btn" id="lb-stage-close" aria-label="Close leaderboard">✕</button>
+        </header>
+
+        <!-- Dynamic Podium for Top 3 -->
+        <div class="lb-podium-row" id="lb-podium-row">
+          <!-- 2nd Place (Silver) -->
+          <div class="podium-step step-2nd" id="podium-step-2">
+            <div class="podium-user-avatar avatar-silver">🥈</div>
+            <div class="podium-user-name" id="podium-name-2">Player 2</div>
+            <div class="podium-user-score" id="podium-score-2">0 pts</div>
+            <div class="podium-pillar pillar-2nd"><span class="pillar-rank-num">2</span></div>
+          </div>
+
+          <!-- 1st Place (Gold) -->
+          <div class="podium-step step-1st" id="podium-step-1">
+            <div class="podium-crown" aria-hidden="true">👑</div>
+            <div class="podium-user-avatar avatar-gold">🥇</div>
+            <div class="podium-user-name" id="podium-name-1">Player 1</div>
+            <div class="podium-user-score" id="podium-score-1">0 pts</div>
+            <div class="podium-pillar pillar-1st"><span class="pillar-rank-num">1</span></div>
+          </div>
+
+          <!-- 3rd Place (Bronze) -->
+          <div class="podium-step step-3rd" id="podium-step-3">
+            <div class="podium-user-avatar avatar-bronze">🥉</div>
+            <div class="podium-user-name" id="podium-name-3">Player 3</div>
+            <div class="podium-user-score" id="podium-score-3">0 pts</div>
+            <div class="podium-pillar pillar-3rd"><span class="pillar-rank-num">3</span></div>
+          </div>
+        </div>
+
+        <!-- Ranks 4 to 10 List -->
+        <div class="lb-runners-up-box" id="lb-runners-up-box">
+          <ol class="lb-runners-up-list" id="lb-runners-up-list"></ol>
+        </div>
+      </div>
+    </div>
     </div><!-- /slide-canvas -->
   </section>
 
@@ -136,6 +185,7 @@
     <button class="btn lock-button" id="toggle" type="button">Lock voting</button>
     <button class="btn secondary" id="toggle-results" type="button">Hide results</button>
     <button class="btn secondary" id="dock-timer" type="button">Timer</button>
+    <button class="btn secondary btn-leaderboard-dock-btn" id="btn-live-leaderboard" type="button" title="Show Live Leaderboard (L)" style="display: none;"><span aria-hidden="true">🏆</span> Leaderboard</button>
       <div class="dock-counts">
         <span class="stage-presence"><span class="presence-dot"></span><strong id="presence-count">1</strong> in room</span>
         <span class="stage-votes"><span class="live-pulse"></span><strong id="vote-total">0</strong> <span><span id="vote-noun">answer</span><span id="vote-plural">s</span></span></span>
@@ -223,5 +273,5 @@
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'polls/js/vendor/chart.umd.min.js' %}"></script>
-<script src="{% static 'polls/js/present.js' %}?v=5"></script>
+<script src="{% static 'polls/js/present.js' %}?v=6"></script>
 {% endblock %}

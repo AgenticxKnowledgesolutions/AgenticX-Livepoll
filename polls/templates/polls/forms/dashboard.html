@@ -14,6 +14,86 @@
     </div>
   </header>
 
+  <section class="gf-template-strip" aria-label="Start a new form">
+    <div class="gf-template-strip-head">
+      <span class="gf-template-strip-title">Start a new form</span>
+      <button type="button" class="btn secondary small" id="toggle-template-gallery" aria-expanded="false" aria-controls="more-templates-drawer" onclick="toggleTemplateGallery(this)">
+        Template gallery <span aria-hidden="true">↕</span>
+      </button>
+    </div>
+
+    <div class="gf-template-grid">
+      <a href="{% url 'form_create_blank' %}" class="gf-tpl-card gf-tpl-blank">
+        <div class="gf-tpl-thumb gf-tpl-thumb-blank">
+          <svg width="42" height="42" viewBox="0 0 36 36" aria-hidden="true">
+            <path fill="#EA4335" d="M16 6h4v10H16z"/>
+            <path fill="#FBBC05" d="M6 16h10v4H6z"/>
+            <path fill="#34A853" d="M16 20h4v10h-4z"/>
+            <path fill="#4285F4" d="M20 16h10v4H20z"/>
+          </svg>
+        </div>
+        <div class="gf-tpl-meta">
+          <strong>Blank form</strong>
+          <span>Start from scratch</span>
+        </div>
+      </a>
+
+      {% for tpl in form_templates_primary %}
+      <form method="post" action="{% url 'form_create_from_template' %}" class="gf-tpl-form">
+        {% csrf_token %}
+        <input type="hidden" name="template_id" value="{{ tpl.id }}">
+        <button type="submit" class="gf-tpl-card">
+          <div class="gf-tpl-thumb" style="--tpl-accent: {{ tpl.accent }};">
+            <div class="gf-tpl-mini-bar"></div>
+            <div class="gf-tpl-mini-body">
+              <div class="gf-tpl-mini-title"></div>
+              <div class="gf-tpl-mini-line short"></div>
+              <div class="gf-tpl-mini-row"><span class="gf-dot"></span><span class="gf-tpl-mini-line"></span></div>
+              <div class="gf-tpl-mini-row"><span class="gf-dot"></span><span class="gf-tpl-mini-line med"></span></div>
+              <div class="gf-tpl-mini-row"><span class="gf-dot"></span><span class="gf-tpl-mini-line short"></span></div>
+            </div>
+            {% if tpl.badge %}<span class="gf-tpl-badge">{{ tpl.badge }}</span>{% endif %}
+          </div>
+          <div class="gf-tpl-meta">
+            <strong>{{ tpl.name }}</strong>
+            <span>{{ tpl.subtitle }}</span>
+          </div>
+        </button>
+      </form>
+      {% endfor %}
+    </div>
+
+    {% if form_templates_more %}
+    <div id="more-templates-drawer" class="gf-template-drawer" hidden>
+      <div class="gf-template-drawer-label">More templates</div>
+      <div class="gf-template-grid">
+        {% for tpl in form_templates_more %}
+        <form method="post" action="{% url 'form_create_from_template' %}" class="gf-tpl-form">
+          {% csrf_token %}
+          <input type="hidden" name="template_id" value="{{ tpl.id }}">
+          <button type="submit" class="gf-tpl-card">
+            <div class="gf-tpl-thumb" style="--tpl-accent: {{ tpl.accent }};">
+              <div class="gf-tpl-mini-bar"></div>
+              <div class="gf-tpl-mini-body">
+                <div class="gf-tpl-mini-title"></div>
+                <div class="gf-tpl-mini-line short"></div>
+                <div class="gf-tpl-mini-row"><span class="gf-dot"></span><span class="gf-tpl-mini-line"></span></div>
+                <div class="gf-tpl-mini-row"><span class="gf-dot"></span><span class="gf-tpl-mini-line med"></span></div>
+              </div>
+              {% if tpl.badge %}<span class="gf-tpl-badge">{{ tpl.badge }}</span>{% endif %}
+            </div>
+            <div class="gf-tpl-meta">
+              <strong>{{ tpl.name }}</strong>
+              <span>{{ tpl.subtitle }}</span>
+            </div>
+          </button>
+        </form>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
   <section class="list-toolbar" aria-label="Filter and search forms">
     <nav class="filter-pills" aria-label="Status">
       <a href="?status=all{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'all' %} class="is-active" aria-current="page"{% endif %}>Active ({% if active_count is not None %}{{ active_count }}{% else %}{{ forms.count }}{% endif %})</a>
@@ -37,16 +117,6 @@
       </select>
     </div>
   </section>
-
-  <details class="template-details">
-    <summary class="btn secondary">Start from a template</summary>
-    <div class="template-options">
-      <a class="template-option" href="{% url 'form_create_blank' %}"><strong>Blank form</strong><span>Build completely from scratch</span></a>
-      <form method="post" action="{% url 'form_create_from_template' %}">{% csrf_token %}<input type="hidden" name="template_id" value="feedback"><button type="submit" class="template-option"><strong>Customer feedback</strong><span>Rating scale and open feedback</span></button></form>
-      <form method="post" action="{% url 'form_create_from_template' %}">{% csrf_token %}<input type="hidden" name="template_id" value="quiz"><button type="submit" class="template-option"><strong>Knowledge quiz</strong><span>Auto-grading points and answer key</span></button></form>
-      <form method="post" action="{% url 'form_create_from_template' %}">{% csrf_token %}<input type="hidden" name="template_id" value="rsvp"><button type="submit" class="template-option"><strong>Event RSVP</strong><span>Attendance and dietary options</span></button></form>
-    </div>
-  </details>
 
   <section class="card list-card" aria-label="Your forms">
   {% if forms %}
@@ -169,6 +239,14 @@
 </div>
 
 <script>
+function toggleTemplateGallery(btn) {
+  const drawer = document.getElementById('more-templates-drawer');
+  if (!drawer) return;
+  const open = drawer.hidden;
+  drawer.hidden = !open;
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
 function toggleMenu(id, ev) {
   ev.stopPropagation();
   const menu = document.getElementById(id);

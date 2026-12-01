@@ -23,6 +23,7 @@
 
   <form id="public-form" method="post" action="{% url 'public_form_submit' form.share_code %}" enctype="multipart/form-data">
     {% csrf_token %}
+    <input type="hidden" name="visited_sections" id="visited-sections-input" value="">
 
     <!-- Progress Bar (if enabled) -->
     {% if form.show_progress_bar and form.sections.count > 1 %}
@@ -54,7 +55,7 @@
     <!-- SECTIONS CONTAINER -->
     <div id="form-sections-wrapper">
       {% for sec in form.sections.all %}
-        <div class="form-section-page" id="section-page-{{ forloop.counter0 }}" data-section-id="{{ sec.pk }}" {% if not forloop.first %}style="display:none;"{% endif %}>
+        <div class="form-section-page" id="section-page-{{ forloop.counter0 }}" data-section-id="{{ sec.pk }}" data-after-action="{{ sec.after_section_action }}" data-goto-section="{{ sec.goto_section_id|default:'' }}" {% if not forloop.first %}style="display:none;"{% endif %}>
           {% if form.sections.count > 1 %}
             <div class="google-form-card" style="background:#FFFFFF;border-radius:12px;border:1px solid #E2E8F0;padding:20px 28px;box-shadow:0 4px 16px rgba(20,33,61,0.05);margin-bottom:20px;">
               <span style="font-size:0.75rem;font-weight:700;color:#64748B;text-transform:uppercase;">Section {{ forloop.counter }} of {{ form.sections.count }}</span>
@@ -238,13 +239,13 @@
               <div></div>
             {% endif %}
 
-            {% if not forloop.last %}
-              <button type="button" class="btn" onclick="navigateSection({{ forloop.counter0 }}, 1)">
-                Next →
+            {% if forloop.last or sec.after_section_action == 'submit' %}
+              <button type="submit" class="btn submit-section-btn" style="padding:10px 28px;font-size:1rem;">
+                Submit Form
               </button>
             {% else %}
-              <button type="submit" class="btn" id="submit-form-btn" style="padding:10px 28px;font-size:1rem;">
-                Submit Form
+              <button type="button" class="btn" onclick="navigateSection({{ forloop.counter0 }}, 1)">
+                Next →
               </button>
             {% endif %}
           </div>
@@ -280,12 +281,46 @@ let currentSectionIdx = 0;
 const totalSections = {{ form.sections.count }};
 const sectionHistory = [0];
 
+// Tag all originally required inputs inside section pages so hidden sections don't block HTML5 submit
+document.querySelectorAll('.form-section-page [required]').forEach(el => {
+  el.setAttribute('data-required', '1');
+});
+
+function syncSectionState() {
+  document.querySelectorAll('.form-section-page').forEach((page, idx) => {
+    const isActive = (idx === currentSectionIdx);
+    page.querySelectorAll('[data-required="1"]').forEach(el => {
+      el.required = isActive;
+    });
+  });
+
+  const visitedInput = document.getElementById('visited-sections-input');
+  if (visitedInput) {
+    const ids = sectionHistory
+      .map(idx => {
+        const el = document.getElementById('section-page-' + idx);
+        return el ? el.getAttribute('data-section-id') : null;
+      })
+      .filter(Boolean);
+    visitedInput.value = Array.from(new Set(ids)).join(',');
+  }
+}
+
 function updateProgress() {
   const bar = document.getElementById('section-progress-bar');
   if (bar && totalSections > 1) {
     const pct = Math.round(((currentSectionIdx + 1) / totalSections) * 100);
     bar.style.width = pct + '%';
   }
+}
+
+function findSectionIndexById(secId) {
+  if (!secId) return null;
+  const targetPage = document.querySelector(`.form-section-page[data-section-id="${secId}"]`);
+  if (!targetPage) return null;
+  const targetIdParts = targetPage.id.split('-');
+  const parsed = parseInt(targetIdParts[targetIdParts.length - 1], 10);
+  return isNaN(parsed) ? null : parsed;
 }
 
 function navigateSection(fromIdx, dir) {
@@ -301,47 +336,60 @@ function navigateSection(fromIdx, dir) {
       }
     }
 
-    // Check branching on selected radio option
+    // Check branching on selected radio option first, then section-level goto_section
     let targetSectionIdx = fromIdx + 1;
+    let branched = false;
     const selectedRadios = currentSection.querySelectorAll('input[type="radio"]:checked');
     selectedRadios.forEach(r => {
       const gotoSecId = r.getAttribute('data-goto');
-      if (gotoSecId) {
-        const targetPage = document.querySelector(`.form-section-page[data-section-id="${gotoSecId}"]`);
-        if (targetPage) {
-          const targetIdParts = targetPage.id.split('-');
-          targetSectionIdx = parseInt(targetIdParts[targetIdParts.length - 1]);
-        }
+      const idx = findSectionIndexById(gotoSecId);
+      if (idx !== null) {
+        targetSectionIdx = idx;
+        branched = true;
       }
     });
+
+    if (!branched && currentSection.getAttribute('data-after-action') === 'goto') {
+      const secGotoId = currentSection.getAttribute('data-goto-section');
+      const idx = findSectionIndexById(secGotoId);
+      if (idx !== null) {
+        targetSectionIdx = idx;
+      }
+    }
+
+    const nextSection = document.getElementById('section-page-' + targetSectionIdx);
+    if (!nextSection) return;
 
     currentSection.style.display = 'none';
     currentSectionIdx = targetSectionIdx;
     sectionHistory.push(currentSectionIdx);
-    document.getElementById('section-page-' + currentSectionIdx).style.display = 'block';
+    nextSection.style.display = 'block';
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    syncSectionState();
     updateProgress();
   } else {
     // Going back
-    sectionHistory.pop();
+    if (sectionHistory.length > 1) sectionHistory.pop();
     const prevIdx = sectionHistory[sectionHistory.length - 1] || 0;
     currentSection.style.display = 'none';
     currentSectionIdx = prevIdx;
     document.getElementById('section-page-' + currentSectionIdx).style.display = 'block';
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    syncSectionState();
     updateProgress();
   }
 }
 
 // Submission Handler: prevent double-clicks
 document.getElementById('public-form').addEventListener('submit', function() {
-  const btn = document.getElementById('submit-form-btn');
-  if (btn) {
+  syncSectionState();
+  document.querySelectorAll('.submit-section-btn').forEach(btn => {
     btn.disabled = true;
     btn.textContent = 'Submitting response…';
-  }
+  });
 });
 
+syncSectionState();
 updateProgress();
 </script>
 {% endblock %}

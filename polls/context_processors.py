@@ -11,7 +11,7 @@ def slide_themes(request):
 
 
 # Pages that are full-screen experiences (no workspace sidebar).
-NO_SHELL_VIEWS = {"present", "audience", "home", "form_view", "form_editor", "public_form_view", "self_paced"}
+NO_SHELL_VIEWS = {"present", "audience", "home", "form_view", "form_editor", "public_form_view", "self_paced", "manage"}
 
 
 def app_shell(request):

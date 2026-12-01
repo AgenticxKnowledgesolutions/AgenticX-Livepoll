@@ -15,6 +15,7 @@
     hiddenNote: $("hidden-note"), lbCard: $("leaderboard-card"), lb: $("leaderboard"),
     aiGroup: $("ai-group"), aiOut: $("ai-output"), quizNote: $("quiz-note"),
     progress: $("slide-progress"),
+    lbStage: $("live-leaderboard-stage"), btnLiveLb: $("btn-live-leaderboard"), lbStageClose: $("lb-stage-close"),
   };
   const reducedMotion = window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -36,22 +37,23 @@
   // Only the slide canvas is themed: read chart colours from it, not from the page.
   const css = getComputedStyle(document.getElementById("slide-canvas") || document.body);
   const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => css.getPropertyValue("--c" + n).trim() || "#4f46e5");
-  Chart.defaults.color = css.getPropertyValue("--text").trim() || "#1f2430";
-  Chart.defaults.borderColor = css.getPropertyValue("--border").trim() || "#e5e7eb";
+  const MODERN_PALETTE = ["#3B82F6", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#06B6D4", "#F97316", "#6366F1"];
+  Chart.defaults.color = css.getPropertyValue("--text").trim() || "#14213D";
+  Chart.defaults.borderColor = "rgba(0, 0, 0, 0.06)";
 
-  const TICK_SIZE = window.innerWidth < 640 ? 12 : 18; // long option labels must fit on a phone
+  const TICK_SIZE = window.innerWidth < 640 ? 12 : 15;
 
   const chart = new Chart($("chart"), {
     type: "bar",
-    data: { labels: [], datasets: [{ data: [], backgroundColor: COLORS[0], borderRadius: 6 }] },
+    data: { labels: [], datasets: [{ data: [], backgroundColor: MODERN_PALETTE, borderRadius: 10, maxBarThickness: 34, barPercentage: 0.8, categoryPercentage: 0.85 }] },
     options: {
       indexAxis: "y",
       maintainAspectRatio: false,
       animation: { duration: 300 },
       plugins: { legend: { display: false } },
       scales: {
-        x: { beginAtZero: true, ticks: { precision: 0, font: { size: TICK_SIZE } } },
-        y: { beginAtZero: true, ticks: { precision: 0, font: { size: TICK_SIZE } } },
+        x: { beginAtZero: true, grid: { color: "rgba(0, 0, 0, 0.05)" }, ticks: { precision: 0, font: { size: TICK_SIZE, weight: "600" } } },
+        y: { beginAtZero: true, grid: { display: false }, ticks: { precision: 0, font: { size: TICK_SIZE, weight: "600" } } },
       },
     },
   });
@@ -106,18 +108,40 @@
       void els.question.offsetWidth;
       els.question.classList.add("question-arrive");
     }
+    applyQuestionStyle(els.question, s.style);
     els.counter.textContent = "Question " + (state.index + 1) + " of " + state.total;
     setLiveValue(els.total, s.results.total);
     els.plural.textContent = s.results.total === 1 ? "" : "s";
-    // Wording follows the slide type: a Q&A slide collects questions, not votes.
+    // Wording follows the slide type: a Q&A slide collects questions, not votes; quiz slides reveal the answer.
     const isQA = s.type === "qa";
+    const isQuiz = s.type === "quiz";
     const noun = $("vote-noun");
     if (noun) noun.textContent = isQA ? "question" : "answer";
     const lockText = isQA
       ? (s.voting_open ? "Lock questions" : "Unlock questions")
-      : (s.voting_open ? "Lock voting" : "Unlock voting");
+      : isQuiz
+        ? (s.voting_open ? "Reveal Answer" : "Hide Answer / Reopen")
+        : (s.voting_open ? "Lock voting" : "Unlock voting");
     els.toggle.textContent = lockText;
     els.toggle.setAttribute("aria-label", lockText);
+    els.toggle.classList.toggle("is-reveal-btn", isQuiz && s.voting_open);
+
+    const prevBtn = $("prev");
+    const nextBtn = $("next");
+    const isFirst = state.index <= 0;
+    const isLast = state.total > 0 && state.index >= state.total - 1;
+    if (prevBtn) prevBtn.disabled = isFirst;
+    if (nextBtn) {
+      if (isLast) {
+        nextBtn.innerHTML = 'End presentation <span aria-hidden="true">✓</span>';
+        nextBtn.classList.add("is-finish");
+        nextBtn.setAttribute("aria-label", "End presentation");
+      } else {
+        nextBtn.innerHTML = 'Next <span aria-hidden="true">→</span>';
+        nextBtn.classList.remove("is-finish");
+        nextBtn.setAttribute("aria-label", "Next slide");
+      }
+    }
     els.progress.style.width = ((state.index + 1) / state.total * 100) + "%";
     if (els.aiGroup) els.aiGroup.hidden = !(s.type === "wordcloud" || s.type === "text");
     if (s.image_url && els.bannerImg && els.bannerWrap) {
@@ -133,10 +157,23 @@
     if (!s) return;
     const r = s.results;
     els.avg.hidden = true;
-    els.quizNote.hidden = !(s.type === "quiz" && s.correct_option_id != null);
+    const hasReveal = s.correct_option_id != null;
+    els.quizNote.hidden = !hasReveal;
+    if (hasReveal) {
+      const correctOpt = (s.options || []).find((o) => o.id === s.correct_option_id);
+      const correctName = correctOpt ? correctOpt.text : "";
+      const totalVotes = Number(r.total || 0);
+      const correctCount = Number((r.counts || {})[String(s.correct_option_id)] || 0);
+      if (totalVotes > 0) {
+        const pct = Math.round((correctCount / totalVotes) * 100);
+        els.quizNote.textContent = (correctName ? "✓ Correct answer: " + correctName : "✓ Correct answer highlighted in green") + " · " + correctCount + " / " + totalVotes + " correct (" + pct + "%)";
+      } else {
+        els.quizNote.textContent = correctName ? ("✓ Correct answer: " + correctName) : "✓ The correct answer is highlighted in green.";
+      }
+    }
     const explain = $("quiz-explain");
     if (explain) {
-      const showExplain = s.type === "quiz" && s.correct_option_id != null && Boolean(s.explanation);
+      const showExplain = hasReveal && Boolean(s.explanation);
       explain.hidden = !showExplain;
       explain.textContent = showExplain ? "💡 " + s.explanation : "";
     }
@@ -165,29 +202,57 @@
     if (r.kind === "options") {
       showView("chart");
       chart.options.indexAxis = "y";
-      chart.data.labels = s.options.map((o) => o.text);
+      if (chart.options.scales && chart.options.scales.x && chart.options.scales.y) {
+        chart.options.scales.x.grid.display = true;
+        chart.options.scales.x.grid.color = "rgba(0, 0, 0, 0.05)";
+        chart.options.scales.y.grid.display = false;
+        chart.options.scales.y.ticks.color = (ctx) => {
+          const opt = s.options[ctx.index];
+          if (s.correct_option_id != null && opt && opt.id === s.correct_option_id) return "#16a34a";
+          return "#14213D";
+        };
+      }
+      chart.data.labels = s.options.map((o) =>
+        (s.correct_option_id != null && o.id === s.correct_option_id) ? ("✓ " + o.text) : o.text
+      );
       chart.data.datasets[0].data = s.options.map((o) => (r.counts || {})[o.id] || 0);
-      chart.data.datasets[0].backgroundColor = s.options.map((o) => {
-        if (s.correct_option_id == null) return COLORS[0];
-        return o.id === s.correct_option_id ? "#16a34a" : "#9ca3af"; // quiz reveal
+      chart.data.datasets[0].backgroundColor = s.options.map((o, idx) => {
+        if (s.correct_option_id == null) return MODERN_PALETTE[idx % MODERN_PALETTE.length];
+        return o.id === s.correct_option_id ? "#16a34a" : "#94A3B8"; // quiz reveal
       });
+      chart.data.datasets[0].borderRadius = 10;
+      chart.data.datasets[0].maxBarThickness = 34;
       updateChart();
     } else if (r.kind === "ranking") {
       showView("chart");
       chart.options.indexAxis = "y";
+      if (chart.options.scales && chart.options.scales.x && chart.options.scales.y) {
+        chart.options.scales.x.grid.display = true;
+        chart.options.scales.x.grid.color = "rgba(0, 0, 0, 0.05)";
+        chart.options.scales.y.grid.display = false;
+      }
       const sortedOpts = s.options.slice().sort((a, b) => ((r.scores || {})[b.id] || 0) - ((r.scores || {})[a.id] || 0));
       chart.data.labels = sortedOpts.map((o) => o.text);
       chart.data.datasets[0].data = sortedOpts.map((o) => (r.scores || {})[o.id] || 0);
-      chart.data.datasets[0].backgroundColor = COLORS[1] || "#087e8b";
+      chart.data.datasets[0].backgroundColor = sortedOpts.map((_, idx) => ["#FFB020", "#94A3B8", "#D97706", "#3B82F6", "#10B981"][idx % 5]);
+      chart.data.datasets[0].borderRadius = 10;
+      chart.data.datasets[0].maxBarThickness = 34;
       updateChart();
     } else if (r.kind === "allocation") {
       showView("chart");
       chart.options.indexAxis = "y";
+      if (chart.options.scales && chart.options.scales.x && chart.options.scales.y) {
+        chart.options.scales.x.grid.display = true;
+        chart.options.scales.x.grid.color = "rgba(0, 0, 0, 0.05)";
+        chart.options.scales.y.grid.display = false;
+      }
       const av = r.averages || {};
       const sorted = s.options.slice().sort((a, b) => (av[b.id] || 0) - (av[a.id] || 0));
       chart.data.labels = sorted.map((o) => o.text);
       chart.data.datasets[0].data = sorted.map((o) => av[o.id] || 0);
-      chart.data.datasets[0].backgroundColor = COLORS[2] || COLORS[0];
+      chart.data.datasets[0].backgroundColor = sorted.map((_, idx) => MODERN_PALETTE[idx % MODERN_PALETTE.length]);
+      chart.data.datasets[0].borderRadius = 10;
+      chart.data.datasets[0].maxBarThickness = 34;
       updateChart();
       els.avg.hidden = false;
       els.avg.textContent = "Average points given (out of 100)";
@@ -201,16 +266,29 @@
       showView("chart");
       const keys = Object.keys(r.counts || {}).sort((a, b) => Number(a) - Number(b));
       chart.options.indexAxis = "x";
+      if (chart.options.scales && chart.options.scales.x && chart.options.scales.y) {
+        chart.options.scales.x.grid.display = false;
+        chart.options.scales.y.grid.display = true;
+        chart.options.scales.y.grid.color = "rgba(0, 0, 0, 0.05)";
+      }
       chart.data.labels = keys.map((k, i) => {
-        if (i === 0 && s.scale.min_label) return k + " – " + s.scale.min_label;
-        if (i === keys.length - 1 && s.scale.max_label) return k + " – " + s.scale.max_label;
-        return k;
+        let lbl = String(k);
+        if (i === 0 && s.scale && s.scale.min_label) {
+          const raw = s.scale.min_label.replace(/^\d+[\s\-\:\.]*/, "").trim();
+          lbl = raw ? `${k} (${raw})` : k;
+        } else if (i === keys.length - 1 && s.scale && s.scale.max_label) {
+          const raw = s.scale.max_label.replace(/^\d+[\s\-\:\.]*/, "").trim();
+          lbl = raw ? `${k} (${raw})` : k;
+        }
+        return lbl;
       });
       chart.data.datasets[0].data = keys.map((k) => (r.counts || {})[k]);
-      chart.data.datasets[0].backgroundColor = COLORS[0];
+      chart.data.datasets[0].backgroundColor = keys.map((_, i) => MODERN_PALETTE[i % MODERN_PALETTE.length]);
+      chart.data.datasets[0].borderRadius = 10;
+      chart.data.datasets[0].maxBarThickness = 42;
       updateChart();
       els.avg.hidden = r.average == null;
-      els.avg.textContent = "Average: " + r.average;
+      els.avg.textContent = "Average rating: ⭐ " + (r.average != null ? Number(r.average).toFixed(1) : "—");
     } else if (r.kind === "words") {
       showView("cloud");
       renderCloud(r.words);
@@ -293,6 +371,25 @@
     els.qa.appendChild(grid);
   }
 
+  // Slide text formatting chosen in the editor (size, bold, italic, underline, alignment, colour).
+  function applyQuestionStyle(el, st) {
+    if (!el) return;
+    st = st || {};
+    const scale = { sm: 0.8, md: 1, lg: 1.25, xl: 1.55 }[st.size] || 1;
+    el.style.zoom = scale === 1 ? "" : String(scale);
+    el.style.textAlign = st.align || "";
+    el.style.fontStyle = st.italic ? "italic" : "";
+    el.style.textDecoration = st.underline ? "underline" : "";
+    el.style.fontWeight = st.bold ? "900" : "";
+    if (st.color) {
+      el.style.setProperty("color", st.color, "important");
+      el.style.setProperty("-webkit-text-fill-color", st.color, "important");
+    } else {
+      el.style.removeProperty("color");
+      el.style.removeProperty("-webkit-text-fill-color");
+    }
+  }
+
   function renderContent(bullets) {
     if (!els.content) return;
     els.content.replaceChildren();
@@ -307,7 +404,7 @@
         ul.appendChild(li);
       });
       box.appendChild(ul);
-    } else {
+    } else if (!["heading", "image"].includes(((slide() || {}).style || {}).variant)) {
       const p = document.createElement("p");
       p.className = "muted";
       p.textContent = "Informational presentation slide.";
@@ -416,9 +513,25 @@
     });
   }
 
+  function updateLeaderboardButtonVisibility() {
+    const s = slide();
+    const isQuiz = Boolean(s && s.type === "quiz");
+    if (els.btnLiveLb) {
+      els.btnLiveLb.hidden = !isQuiz;
+      els.btnLiveLb.style.display = isQuiz ? "inline-flex" : "none";
+      const lbClosed = !els.lbStage || els.lbStage.style.display === "none";
+      els.btnLiveLb.classList.toggle("lb-pulse", isQuiz && !s.voting_open && lbClosed);
+    }
+    if (!isQuiz && els.lbStage && els.lbStage.style.display !== "none") {
+      els.lbStage.style.display = "none";
+      if (els.btnLiveLb) els.btnLiveLb.classList.remove("is-active");
+    }
+  }
+
   function renderAll() {
     renderHeader();
     renderResults();
+    updateLeaderboardButtonVisibility();
     if (els.aiOut) els.aiOut.textContent = "";
   }
 
@@ -448,6 +561,16 @@
         if (stage) stage.style.visibility = resultsHidden ? "hidden" : "visible";
       } else if (msg.type === "reaction") {
         spawnReaction(msg.emoji);
+      } else if (msg.type === "toggle_leaderboard") {
+        if (msg.visible) {
+          renderLeaderboardStage(msg.leaderboard);
+          if (els.lbStage) els.lbStage.style.display = "flex";
+          if (els.btnLiveLb) els.btnLiveLb.classList.add("is-active");
+          playFanfare();
+        } else {
+          if (els.lbStage) els.lbStage.style.display = "none";
+          if (els.btnLiveLb) els.btnLiveLb.classList.remove("is-active");
+        }
       }
     };
     ws.onclose = () => {
@@ -462,7 +585,15 @@
   function send(type) {
     sendObj({ type: type });
   }
-  $("next").onclick = () => send("next");
+  $("next").onclick = () => {
+    if (state && state.total > 0 && state.index >= state.total - 1) {
+      const modal = $("end-session-modal");
+      if (modal) modal.hidden = false;
+      else send("end_presentation");
+    } else {
+      send("next");
+    }
+  };
   $("prev").onclick = () => send("prev");
   els.toggle.onclick = () => send("toggle_voting");
 
@@ -781,7 +912,9 @@
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
     if (state && state.status !== "live") return;
-    if (e.key === "ArrowRight") send("next");
+    if (e.key === "ArrowRight") {
+      if (!(state && state.total > 0 && state.index >= state.total - 1)) send("next");
+    }
     if (e.key === "ArrowLeft") send("prev");
   });
 
@@ -889,6 +1022,127 @@
     if (cancelArchive) cancelArchive.onclick = () => { archiveModal.hidden = true; };
     archiveModal.onclick = (e) => { if (e.target === archiveModal) archiveModal.hidden = true; };
   }
+
+  // Live Leaderboard Stage Overlay
+  let leaderboardVisible = false;
+
+  function renderLeaderboardStage(board) {
+    if (!els.lbStage) return;
+    board = board || [];
+    
+    const p1 = board[0] || null;
+    const p2 = board[1] || null;
+    const p3 = board[2] || null;
+
+    const name1 = $("podium-name-1"), score1 = $("podium-score-1");
+    const name2 = $("podium-name-2"), score2 = $("podium-score-2");
+    const name3 = $("podium-name-3"), score3 = $("podium-score-3");
+
+    if (name1) name1.textContent = p1 ? p1.name : "—";
+    if (score1) score1.textContent = p1 ? (p1.points + " pts") : "0 pts";
+    
+    if (name2) name2.textContent = p2 ? p2.name : "—";
+    if (score2) score2.textContent = p2 ? (p2.points + " pts") : "0 pts";
+    
+    if (name3) name3.textContent = p3 ? p3.name : "—";
+    if (score3) score3.textContent = p3 ? (p3.points + " pts") : "0 pts";
+
+    const subtitle = $("lb-stage-subtitle");
+    if (subtitle) {
+      subtitle.textContent = board.length ? ("Top " + board.length + " participants") : "No quiz points yet. Run a quiz question to see live rankings!";
+    }
+
+    const list = $("lb-runners-up-list");
+    if (list) {
+      list.replaceChildren();
+      const runners = board.slice(3);
+      if (!runners.length && !p1) {
+        const empty = document.createElement("li");
+        empty.className = "lb-empty-item";
+        empty.textContent = "Answer quiz questions to earn points and climb the podium!";
+        list.appendChild(empty);
+      } else {
+        runners.forEach((row, i) => {
+          const rank = row.rank || (i + 4);
+          const li = document.createElement("li");
+          li.className = "lb-runner-item";
+          
+          const rankSpan = document.createElement("span");
+          rankSpan.className = "lb-runner-rank";
+          rankSpan.textContent = "#" + rank;
+
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "lb-runner-name";
+          nameSpan.textContent = row.name;
+
+          const deltaSpan = document.createElement("span");
+          deltaSpan.className = "lb-runner-delta";
+          if (row.delta > 0) {
+            deltaSpan.textContent = "▲ +" + row.delta;
+            deltaSpan.className += " is-up";
+          } else if (row.delta < 0) {
+            deltaSpan.textContent = "▼ " + row.delta;
+            deltaSpan.className += " is-down";
+          } else {
+            deltaSpan.textContent = "•";
+          }
+
+          const ptsSpan = document.createElement("span");
+          ptsSpan.className = "lb-runner-pts";
+          ptsSpan.textContent = row.points + " pts";
+
+          li.append(rankSpan, nameSpan, deltaSpan, ptsSpan);
+          list.appendChild(li);
+        });
+      }
+    }
+  }
+
+  function fetchAndShowLeaderboard() {
+    fetch("/presentations/" + pk + "/leaderboard/")
+      .then((r) => r.json())
+      .then((data) => {
+        renderLeaderboardStage(data.leaderboard);
+      })
+      .catch(() => {
+        const s = slide();
+        renderLeaderboardStage((s && s.leaderboard) || []);
+      });
+  }
+
+  function toggleLiveLeaderboard(forceState) {
+    const s = slide();
+    if (!s || s.type !== "quiz") return; // Leaderboard is strictly for quiz slides
+    if (!els.lbStage) return;
+    leaderboardVisible = forceState !== undefined ? forceState : (els.lbStage.style.display === "none");
+    if (leaderboardVisible) {
+      fetchAndShowLeaderboard();
+      els.lbStage.style.display = "flex";
+      if (els.btnLiveLb) els.btnLiveLb.classList.add("is-active");
+      playFanfare();
+    } else {
+      els.lbStage.style.display = "none";
+      if (els.btnLiveLb) els.btnLiveLb.classList.remove("is-active");
+    }
+    sendObj({ type: "toggle_leaderboard", visible: leaderboardVisible });
+  }
+
+  if (els.btnLiveLb) {
+    els.btnLiveLb.onclick = () => toggleLiveLeaderboard();
+  }
+  if (els.lbStageClose) {
+    els.lbStageClose.onclick = () => toggleLiveLeaderboard(false);
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    if (e.key === "l" || e.key === "L") {
+      const s = slide();
+      if (!s || s.type !== "quiz") return; // Leaderboard is strictly for quiz slides
+      e.preventDefault();
+      toggleLiveLeaderboard();
+    }
+  });
 
   connect();
 })();

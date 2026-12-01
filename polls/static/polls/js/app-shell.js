@@ -44,4 +44,35 @@
   });
   // leaving mobile width closes the drawer so the desktop layout is never stuck open
   window.matchMedia("(min-width: 981px)").addEventListener("change", function (m) { if (m.matches && open) setOpen(false); });
+
+  // Desktop Sidebar Minimize / Collapse Toggle
+  var minBtn = document.getElementById("sidebar-minimize-btn");
+  var STORAGE_KEY = "agenticx_sidebar_minimized";
+
+  function applyMinimized(isMin) {
+    document.body.classList.toggle("sidebar-minimized", isMin);
+    if (minBtn) {
+      minBtn.title = isMin ? "Expand sidebar" : "Collapse sidebar";
+      minBtn.setAttribute("aria-label", isMin ? "Expand sidebar" : "Collapse sidebar");
+    }
+  }
+
+  // Restore preference on load
+  try {
+    var savedMin = localStorage.getItem(STORAGE_KEY);
+    if (savedMin === "1") {
+      applyMinimized(true);
+    }
+  } catch (e) {}
+
+  if (minBtn) {
+    minBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var nowMin = !document.body.classList.contains("sidebar-minimized");
+      applyMinimized(nowMin);
+      try {
+        localStorage.setItem(STORAGE_KEY, nowMin ? "1" : "0");
+      } catch (err) {}
+    });
+  }
 })();

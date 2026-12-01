@@ -111,6 +111,12 @@ class PollConsumer(AsyncJsonWebsocketConsumer):
                 self.group,
                 {"type": "push", "payload": {"type": "toggle_results", "hidden": content.get("hidden", True)}},
             )
+        elif kind == "toggle_leaderboard" and self.is_presenter:
+            board = await self.get_leaderboard_data()
+            await self.channel_layer.group_send(
+                self.group,
+                {"type": "push", "payload": {"type": "toggle_leaderboard", "leaderboard": board, "visible": content.get("visible", True)}},
+            )
         elif kind == "end_presentation" and self.is_presenter:
             state = await self.set_status(Presentation.ENDED)
             await self.channel_layer.group_send(self.group, {"type": "push", "payload": state})
@@ -229,6 +235,14 @@ class PollConsumer(AsyncJsonWebsocketConsumer):
     @database_sync_to_async
     def get_rank(self):
         return services.rank_for(self.presentation_id, self.pid)
+
+    @database_sync_to_async
+    def get_leaderboard_data(self):
+        presentation = Presentation.objects.get(id=self.presentation_id)
+        board = services.leaderboard(presentation, limit=10)
+        for i, row in enumerate(board, start=1):
+            row["rank"] = i
+        return board
 
     @database_sync_to_async
     def get_results(self, slide_id):

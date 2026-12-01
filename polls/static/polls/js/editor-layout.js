@@ -22,13 +22,15 @@
   function render(card) {
     if (!stage || !card) return;
     var all = cards();
-    qEl.textContent = (card.querySelector(".slide-question-title") || {}).textContent || "";
+    // The canvas markup may omit some of these elements, so every write is guarded.
+    if (qEl) qEl.textContent = (card.querySelector(".slide-question-title") || {}).textContent || "";
     var badge = card.querySelector(".question-meta .badge");
-    typeEl.textContent = badge ? badge.textContent.trim() : "";
-    countEl.textContent = (all.indexOf(card) + 1) + " / " + all.length;
-    optsEl.innerHTML = "";
+    if (typeEl) typeEl.textContent = badge ? badge.textContent.trim() : "";
+    if (countEl) countEl.textContent = (all.indexOf(card) + 1) + " / " + all.length;
+    if (optsEl) optsEl.innerHTML = "";
     var items = card.querySelectorAll(".question-options li");
     Array.prototype.forEach.call(items, function (li, i) {
+      if (!optsEl) return;
       var correct = li.querySelector(".badge.ok");
       var label = (li.childNodes[0] && li.childNodes[0].textContent || "").trim();
       var row = document.createElement("li");
@@ -37,7 +39,16 @@
       optsEl.appendChild(row);
     });
     var summary = card.querySelector(".question-summary");
-    hintEl.textContent = items.length ? "" : (summary ? summary.textContent.trim() : "");
+    if (hintEl) hintEl.textContent = items.length ? "" : (summary ? summary.textContent.trim() : "");
+    var cq = document.getElementById("canvas-question-input");
+    var qTitle = (card.querySelector(".slide-question-title") || {}).textContent || "";
+    if (cq && document.activeElement !== cq) cq.value = qTitle;
+    if (typeof window.renderCanvasPillars === "function") {
+      window.renderCanvasPillars();
+    }
+    if (typeof window.updateDotsIndicator === "function") {
+      window.updateDotsIndicator();
+    }
   }
 
   var KEY = "editor-slide-" + location.pathname;
@@ -102,13 +113,6 @@
     t.addEventListener("click", function () { setPanel(t.dataset.panel); });
   });
 
-  var addBtn = document.getElementById("add-slide-btn");
-  if (addBtn) addBtn.addEventListener("click", function () {
-    setPanel("settings");
-    var q = document.getElementById("id_question");
-    if (q) { q.scrollIntoView({ block: "center" }); q.focus(); }
-  });
-
   function step(delta) {
     var all = cards();
     var i = all.indexOf(selected) + delta;
@@ -124,7 +128,11 @@
     var f = document.getElementById("edit-slide-form");
     if (!f || !stage || !selected) return;
     var q = document.getElementById("edit-slide-question");
-    if (q) qEl.textContent = q.value;
+    if (q) {
+      if (qEl) qEl.textContent = q.value;
+      var cq = document.getElementById("canvas-question-input");
+      if (cq && document.activeElement !== cq) cq.value = q.value;
+    }
     var og = document.getElementById("edit-group-options");
     if (og && !og.hidden) {
       optsEl.innerHTML = "";
@@ -141,6 +149,9 @@
       });
       hintEl.textContent = "";
     }
+    if (typeof window.renderCanvasPillars === "function") {
+      window.renderCanvasPillars();
+    }
   }
   var editFormEl = document.getElementById("edit-slide-form");
   if (editFormEl) {
@@ -153,7 +164,10 @@
   window.EditorLayout = {
     select: select,
     renderDraft: renderDraft,
-    showSettings: function () { setPanel("settings"); }
+    showSettings: function () {
+      setPanel("settings");
+      if (typeof window.openEditSidebar === "function") window.openEditSidebar();
+    }
   };
 
   ensureSelection();

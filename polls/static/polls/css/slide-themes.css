@@ -55,19 +55,17 @@
   --primary: #14213D; --chosen: #FFF4DC; --success: #16A34A; --danger: #DC2626;
   --c1: #14213D; --c2: #FFB020; --c3: #3B5B92; --c4: #F59E0B; --c5: #64748B; --c6: #0EA5A4; --c7: #94A3B8; --c8: #B45309;
   --sc-title-font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  border: 1px solid #D8E0EC;
-  box-shadow: 0 18px 44px rgba(20, 33, 61, .10);
-  padding-top: calc(var(--sc-pad) + 14px);
-  padding-left: calc(var(--sc-pad) + 14px);
+  border: 1px solid #E2E8F0;
+  border-radius: 20px;
+  box-shadow: 0 8px 24px rgba(20, 33, 61, .05);
+  padding: 24px 28px 32px;
 }
-.slide-canvas[data-slide-theme="modern_minimal"]::before { inset: 0 0 auto 0; height: 14px; background: #14213D; }
-.slide-canvas[data-slide-theme="modern_minimal"]::after { inset: 14px auto 0 0; width: 10px; background: #FFB020; }
+.slide-canvas[data-slide-theme="modern_minimal"]::before { display: none; }
+.slide-canvas[data-slide-theme="modern_minimal"]::after { display: none; }
 .slide-canvas[data-slide-theme="modern_minimal"] #question,
-.slide-canvas[data-slide-theme="modern_minimal"] .sp-title { position: relative; padding-bottom: .35em; }
+.slide-canvas[data-slide-theme="modern_minimal"] .sp-title { position: relative; margin-bottom: 14px; }
 .slide-canvas[data-slide-theme="modern_minimal"] #question::after,
-.slide-canvas[data-slide-theme="modern_minimal"] .sp-title::after {
-  content: ""; position: absolute; left: 0; bottom: 0; width: 72px; height: 5px; border-radius: 3px; background: #FFB020;
-}
+.slide-canvas[data-slide-theme="modern_minimal"] .sp-title::after { display: none; }
 
 /* ---------------------------------------------------------------------
    2. CREATIVE GRADIENT - purple, blue, pink

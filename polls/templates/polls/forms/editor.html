@@ -409,12 +409,19 @@ function renderFormStructure() {
     // Section Header (show if multiple sections)
     if (FORM_DATA.sections.length > 1) {
       secEl.innerHTML += `
-        <div style="background:#F1F5F9;border-left:4px solid #14213D;border-radius:8px;padding:14px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
-          <div>
+        <div style="background:#F1F5F9;border-left:4px solid #14213D;border-radius:8px;padding:14px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:220px;">
             <span style="font-size:0.75rem;font-weight:700;color:#64748B;text-transform:uppercase;">Section ${sIdx + 1} of ${FORM_DATA.sections.length}</span>
             <input type="text" value="${escapeHtml(sec.title)}" onchange="updateSectionTitle(${sIdx}, this.value)" style="display:block;font-size:1.15rem;font-weight:700;color:#14213D;background:transparent;border:none;border-bottom:1px dashed #CBD5E1;outline:none;width:100%;margin-top:4px;">
           </div>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${sIdx < FORM_DATA.sections.length - 1 ? `
+              <select onchange="updateSectionAction(${sIdx}, this.value)" title="After this section" style="font-size:0.78rem;padding:5px 8px;border:1px solid #CBD5E1;border-radius:6px;background:#FFFFFF;color:#14213D;font-weight:600;">
+                <option value="next" ${(sec.after_section_action || 'next') === 'next' ? 'selected' : ''}>After section: Continue to next</option>
+                <option value="submit" ${sec.after_section_action === 'submit' ? 'selected' : ''}>After section: Submit form</option>
+                ${FORM_DATA.sections.map((targetSec, tIdx) => tIdx !== sIdx ? `<option value="goto:${targetSec.id}" ${sec.after_section_action === 'goto' && String(sec.goto_section) === String(targetSec.id) ? 'selected' : ''}>After section: Go to Section ${tIdx + 1}</option>` : '').join('')}
+              </select>
+            ` : ''}
             <button type="button" class="btn secondary small" onclick="deleteSection(${sIdx})" style="padding:4px 8px;font-size:0.75rem;color:#EF4444;">Delete Section</button>
           </div>
         </div>
@@ -746,6 +753,8 @@ function addNewSection() {
     title: `Section ${FORM_DATA.sections.length + 1}`,
     description: '',
     order: FORM_DATA.sections.length,
+    after_section_action: 'next',
+    goto_section: null,
     questions: []
   });
   renderFormStructure();
@@ -759,6 +768,18 @@ function deleteSection(sIdx) {
 }
 function updateSectionTitle(sIdx, val) {
   FORM_DATA.sections[sIdx].title = val;
+  triggerAutoSave();
+}
+function updateSectionAction(sIdx, val) {
+  const sec = FORM_DATA.sections[sIdx];
+  if (val && val.startsWith('goto:')) {
+    sec.after_section_action = 'goto';
+    const rawTarget = val.slice(5);
+    sec.goto_section = /^\d+$/.test(rawTarget) ? parseInt(rawTarget, 10) : rawTarget;
+  } else {
+    sec.after_section_action = val || 'next';
+    sec.goto_section = null;
+  }
   triggerAutoSave();
 }
 
@@ -783,11 +804,15 @@ function executeAutoSave() {
     status: FORM_DATA.status || 'published',
     sections: FORM_DATA.sections.map((s, sIdx) => ({
       id: String(s.id).startsWith('sec_') ? null : s.id,
+      temp_id: String(s.id).startsWith('sec_') ? s.id : null,
       title: s.title,
       description: s.description,
       order: sIdx,
+      after_section_action: s.after_section_action || 'next',
+      goto_section: s.goto_section || null,
       questions: (s.questions || []).map((q, qIdx) => ({
         id: String(q.id).startsWith('q_') ? null : q.id,
+        temp_id: String(q.id).startsWith('q_') ? q.id : null,
         title: q.title,
         description: q.description || '',
         question_type: q.question_type,
@@ -829,7 +854,22 @@ function executeAutoSave() {
   })
   .then(res => res.json())
   .then(data => {
-    if (data.status === 'ok') {
+    if (data.status === 'ok' || data.status === 'saved') {
+      // Sync newly created DB IDs back into FORM_DATA so subsequent autosaves update instead of recreating
+      const secMap = data.section_id_map || {};
+      const qMap = data.question_id_map || {};
+      FORM_DATA.sections.forEach(s => {
+        if (secMap[String(s.id)]) s.id = secMap[String(s.id)];
+        if (s.goto_section && secMap[String(s.goto_section)]) s.goto_section = secMap[String(s.goto_section)];
+        (s.questions || []).forEach(q => {
+          if (qMap[String(q.id)]) q.id = qMap[String(q.id)];
+          (q.options || []).forEach(o => {
+            if (o.go_to_section && secMap[String(o.go_to_section)]) {
+              o.go_to_section = secMap[String(o.go_to_section)];
+            }
+          });
+        });
+      });
       badge.innerHTML = '<span style="color:#0D9488;">✓</span> Saved to cloud';
     } else {
       badge.innerHTML = '<span style="color:#EF4444;">✕</span> Error saving';

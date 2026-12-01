@@ -1,5 +1,6 @@
 """Synchronous helpers: build the data sent over WebSockets, save answers, create slides."""
 import hashlib
+import json
 import re
 from collections import Counter
 
@@ -92,8 +93,41 @@ def current_slide(presentation):
     return slides[index], len(slides), index
 
 
+STYLE_SIZES = ("sm", "md", "lg", "xl")
+STYLE_ALIGNS = ("left", "center", "right")
+STYLE_VARIANTS = ("heading", "text", "image")
+
+
+def clean_style(raw, keep_variant=""):
+    """Only accept the formatting keys we know, with safe values. Returns a plain dict."""
+    import re
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    out = {}
+    if raw.get("size") in STYLE_SIZES:
+        out["size"] = raw["size"]
+    if raw.get("align") in STYLE_ALIGNS:
+        out["align"] = raw["align"]
+    for flag in ("bold", "italic", "underline"):
+        if raw.get(flag) is True:
+            out[flag] = True
+    color = raw.get("color")
+    if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        out["color"] = color.lower()
+    # The variant is decided by the server when the slide is created and is never taken from posted data.
+    if keep_variant in STYLE_VARIANTS:
+        out["variant"] = keep_variant
+    return out
+
+
 def create_slide(presentation, *, slide_type, question, options=(), scale_min=1, scale_max=5,
-                 min_label="", max_label="", image=None, image_url="", required=False, notes="", explanation=""):
+                 min_label="", max_label="", image=None, image_url="", required=False, notes="", explanation="",
+                 style=None):
     last = presentation.slides.aggregate(m=Max("order"))["m"]
     with transaction.atomic():
         slide = Slide.objects.create(
@@ -105,6 +139,7 @@ def create_slide(presentation, *, slide_type, question, options=(), scale_min=1,
             scale_max=scale_max,
             scale_min_label=min_label,
             scale_max_label=max_label,
+            style=clean_style(style, keep_variant=(style or {}).get("variant", "") if isinstance(style, dict) else ""),
             image=image,
             image_url=image_url or "",
             required=bool(required),
@@ -856,6 +891,7 @@ def build_state(presentation, is_presenter=False):
             "correct_option_id": None,
             "leaderboard": None,
             "bullets": [o.text for o in slide.options.all()] if slide.type == Slide.CONTENT else [],
+            "style": slide.style or {},
             "notes": slide.notes if is_presenter else "",
             "notes_known": bool(is_presenter),  # False = this copy was built without the notes
         }
@@ -874,6 +910,13 @@ def build_state(presentation, is_presenter=False):
             data["explanation"] = slide.explanation if (revealed or is_presenter) else ""
             data["leaderboard"] = quiz_board(presentation, slide, revealed)
             data["leaderboard_live"] = not revealed  # True = standings before this question
+        elif slide.type == Slide.TRUEFALSE:
+            correct_opt_id = next((o.id for o in slide.options.all() if o.is_correct), None)
+            if correct_opt_id is not None:
+                revealed = not slide.voting_open
+                if revealed:
+                    data["correct_option_id"] = correct_opt_id
+                data["explanation"] = slide.explanation if (revealed or is_presenter) else ""
         state["slide"] = data
     return state
 
@@ -1287,7 +1330,7 @@ def duplicate_slide(slide):
             image=slide.image or None, image_url=slide.image_url,
             scale_min=slide.scale_min, scale_max=slide.scale_max,
             scale_min_label=slide.scale_min_label, scale_max_label=slide.scale_max_label,
-            notes=slide.notes, explanation=slide.explanation,
+            notes=slide.notes, explanation=slide.explanation, style=dict(slide.style or {}),
         )
         Option.objects.bulk_create(
             [Option(slide=copy, text=o.text, order=o.order, is_correct=o.is_correct) for o in slide.options.all()]

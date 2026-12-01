@@ -124,6 +124,11 @@ class Presentation(models.Model):
         return self.title
 
     @property
+    def response_count(self):
+        """Answers received so far across all slides (shown on the Responses tab)."""
+        return Response.objects.filter(slide__presentation=self).count()
+
+    @property
     def theme_label(self):
         return dict(PRESENTATION_THEMES)[self.slide_theme]
 
@@ -230,6 +235,9 @@ class Slide(models.Model):
     explanation = models.TextField(blank=True, default="")
     image = models.ImageField(upload_to="slides/%Y/%m/", blank=True, null=True)
     image_url = models.URLField(max_length=500, blank=True)
+    # Look of the slide text (size, bold, italic, underline, alignment, colour) and the content-slide
+    # variant ("heading", "text", "image"). Always cleaned by services.clean_style before it is saved.
+    style = models.JSONField(default=dict, blank=True)
 
     # scale slides
     scale_min = models.PositiveSmallIntegerField(default=1)

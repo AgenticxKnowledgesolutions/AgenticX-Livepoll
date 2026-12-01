@@ -142,6 +142,7 @@
       }
     }
     els.question.textContent = slide.question;
+    applyQuestionStyle(els.question, slide.style);
     els.body.replaceChildren();
     els.message.textContent = "";
 
@@ -278,20 +279,26 @@
     });
     els.body.appendChild(wrap);
 
-    if (slide.type === "quiz" && revealed) {
+    if (revealed) {
       if (slide.explanation) {
         const ex = document.createElement("p");
         ex.className = "explain-box";
         ex.textContent = "💡 " + slide.explanation;
         els.body.appendChild(ex);
       }
-      renderBoard(slide);
+      if (slide.type === "quiz") renderBoard(slide);
     }
-    if (slide.type === "quiz" && revealed) {
+    if (revealed) {
       if (m.vote === null) els.message.textContent = "Time's up! No answer from you.";
-      else if (m.vote === slide.correct_option_id)
-        els.message.textContent = "✓ Correct! +" + m.points + " points earned · " + m.total_points + " total";
-      else els.message.textContent = "✕ Incorrect answer · " + m.total_points + " total points";
+      else if (m.vote === slide.correct_option_id) {
+        els.message.textContent = slide.type === "quiz"
+          ? "✓ Correct! +" + m.points + " points earned · " + m.total_points + " total"
+          : "✓ Correct answer!";
+      } else {
+        els.message.textContent = slide.type === "quiz"
+          ? "✕ Incorrect answer · " + m.total_points + " total points"
+          : "✕ Incorrect answer";
+      }
     } else if (m.vote !== null) {
       els.message.textContent = slide.type === "quiz"
         ? "Answer locked in. Waiting for reveal…"
@@ -581,6 +588,25 @@
     els.message.textContent = notice || ((m.count || 0) + " of " + slide.max_entries + " questions asked");
   }
 
+  // Slide text formatting chosen in the editor (size, bold, italic, underline, alignment, colour).
+  function applyQuestionStyle(el, st) {
+    if (!el) return;
+    st = st || {};
+    const scale = { sm: 0.8, md: 1, lg: 1.25, xl: 1.55 }[st.size] || 1;
+    el.style.zoom = scale === 1 ? "" : String(scale);
+    el.style.textAlign = st.align || "";
+    el.style.fontStyle = st.italic ? "italic" : "";
+    el.style.textDecoration = st.underline ? "underline" : "";
+    el.style.fontWeight = st.bold ? "900" : "";
+    if (st.color) {
+      el.style.setProperty("color", st.color, "important");
+      el.style.setProperty("-webkit-text-fill-color", st.color, "important");
+    } else {
+      el.style.removeProperty("color");
+      el.style.removeProperty("-webkit-text-fill-color");
+    }
+  }
+
   function renderContent(slide) {
     const wrap = document.createElement("div");
     wrap.className = "audience-content-card";
@@ -595,7 +621,7 @@
         ul.appendChild(li);
       });
       wrap.appendChild(ul);
-    } else {
+    } else if (!["heading", "image"].includes((slide.style || {}).variant)) {
       const p = document.createElement("p");
       p.className = "muted";
       p.textContent = "Informational presentation slide.";
@@ -718,6 +744,11 @@
         render();
       } else if (msg.type === "timer") {
         handleTimerMessage(msg);
+      } else if (msg.type === "toggle_leaderboard") {
+        if (msg.visible && state && state.slide) {
+          state.slide.leaderboard = msg.leaderboard;
+          render();
+        }
       } else if (msg.type === "ended") {
         state = Object.assign({}, state, { ended: true });
         render();

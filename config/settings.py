@@ -23,9 +23,6 @@ if render_host:
     ALLOWED_HOSTS.append(render_host)
 if railway_host:
     ALLOWED_HOSTS.append(railway_host)
-if DEBUG and not ALLOWED_HOSTS:
-    ALLOWED_HOSTS = ["*"]
-
 CSRF_TRUSTED_ORIGINS = [
     o.strip() for o in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()
 ]
@@ -33,6 +30,17 @@ if render_host:
     CSRF_TRUSTED_ORIGINS.append(f"https://{render_host}")
 if railway_host:
     CSRF_TRUSTED_ORIGINS.append(f"https://{railway_host}")
+
+if DEBUG:
+    ALLOWED_HOSTS = ["*"]
+    if not CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS = [
+            "http://127.0.0.1:8000",
+            "http://localhost:8000",
+            "http://192.168.220.34:8000",
+        ]
+    elif "http://192.168.220.34:8000" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append("http://192.168.220.34:8000")
 
 INSTALLED_APPS = [
     "daphne",  # must be first so `runserver` serves ASGI (WebSockets)

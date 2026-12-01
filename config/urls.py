@@ -13,6 +13,8 @@ urlpatterns = [
     path("accounts/login/", RedirectView.as_view(pattern_name="home", query_string=True)),  # old bookmarks
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),  # POST only (Django 5)
     path("robots.txt", poll_views.robots_txt, name="robots_txt"),
+    path("sw.js", poll_views.sw_js, name="sw_js"),
+    path("favicon.ico", poll_views.favicon_ico, name="favicon_ico"),
     # Uploaded slide images. Fine for a small deployment; use object storage (S3) at scale.
     re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
     path("", include("polls.urls")),

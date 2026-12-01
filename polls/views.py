@@ -17,7 +17,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Count
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -64,8 +64,33 @@ def home(request):
     return _render_home(request)
 
 
-@require_POST
+def sw_js(request):
+    """Minimal no-op service worker so browser PWA probes don't 404."""
+    js = (
+        "self.addEventListener('install', () => self.skipWaiting());\n"
+        "self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));\n"
+    )
+    resp = HttpResponse(js, content_type="application/javascript")
+    resp["Cache-Control"] = "no-cache"
+    return resp
+
+
+def favicon_ico(request):
+    """Serve the brand icon at /favicon.ico to prevent browser 404s."""
+    from pathlib import Path
+    icon_path = Path(settings.BASE_DIR) / "polls" / "static" / "polls" / "img" / "agenticx-logo.jpg"
+    if icon_path.exists():
+        return FileResponse(open(icon_path, "rb"), content_type="image/jpeg")
+    return HttpResponse(status=204)
+
+
 def join(request):
+    if request.method != "POST":
+        q_code = "".join(ch for ch in request.GET.get("code", "") if ch.isdigit())
+        if q_code and Presentation.objects.filter(join_code=q_code).exists():
+            return redirect("audience", code=q_code)
+        return redirect("home")
+
     import time
     now = time.time()
     fails = request.session.get("join_fails", 0)
@@ -414,6 +439,16 @@ def form_create(request):
 
 @login_required
 def presentation_create(request):
+    if request.GET.get("direct") == "1" or request.GET.get("skip") == "1":
+        title = (request.GET.get("title") or "").strip() or "Untitled Presentation"
+        theme = request.GET.get("theme", "modern_minimal")
+        presentation = Presentation.objects.create(
+            owner=request.user,
+            title=title,
+            theme=theme,
+        )
+        return redirect("manage", pk=presentation.pk)
+
     form = PresentationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         presentation = form.save(commit=False)
@@ -519,10 +554,131 @@ def presentation_settings(request, pk):
     form = PresentationSettingsForm(request.POST, request.FILES, instance=presentation)
     if form.is_valid():
         form.save()
+        if request.headers.get("x-requested-with") == "XMLHttpRequest":
+            return JsonResponse({"success": True})
         messages.success(request, "Settings saved.")
     else:
+        if request.headers.get("x-requested-with") == "XMLHttpRequest":
+            return JsonResponse({"success": False, "errors": form.errors}, status=400)
         messages.error(request, "Please check the settings and try again.")
     return redirect("manage", pk=pk)
+
+
+@login_required
+@require_POST
+def slide_create(request, pk):
+    presentation = get_object_or_404(Presentation, pk=pk, owner=request.user)
+    slide_type = request.POST.get("type", "poll")
+
+    defaults = {
+        "poll": ("Which option do you prefer?", [("Option 1", False), ("Option 2", False), ("Option 3", False)]),
+        "wordcloud": ("Describe this in one word", []),
+        "scale": ("How would you rate this?", []),
+        "quiz": ("Which of these is the correct answer?", [("Option A", True), ("Option B", False), ("Option C", False)]),
+        "text": ("Share your thoughts or ideas", []),
+        "qa": ("Audience Q&A - Ask questions & upvote", []),
+        "ranking": ("Rank these items in priority order", [("Priority 1", False), ("Priority 2", False), ("Priority 3", False)]),
+        "content": ("Key Takeaways", [("Point 1", False), ("Point 2", False)]),
+        "truefalse": ("Is this statement true or false?", [("True", True), ("False", False)]),
+        "pin": ("Click on the image to place your pin", []),
+        "points100": ("Distribute 100 points across these options", [("Item 1", False), ("Item 2", False), ("Item 3", False)]),
+    }
+
+    def_q, def_opts = defaults.get(slide_type, ("What is your question?", [("Option 1", False), ("Option 2", False)]))
+    variant = request.POST.get("variant", "")
+    if slide_type == "content" and variant == "heading":
+        def_q, def_opts = "Your heading", []
+    elif slide_type == "content" and variant == "text":
+        def_q, def_opts = "Section title", [("Write your text here.", False)]
+    elif slide_type == "content" and variant == "image":
+        def_q, def_opts = "Image slide", []
+    else:
+        variant = ""
+    question = request.POST.get("question") or def_q
+    upload = request.FILES.get("image") if variant == "image" else None
+    if upload is not None:
+        from django.conf import settings as dj_settings
+        if upload.size > dj_settings.MAX_IMAGE_MB * 1024 * 1024 or not (upload.content_type or "").startswith("image/"):
+            messages.error(request, "Please choose an image file under %s MB." % dj_settings.MAX_IMAGE_MB)
+            return redirect("manage", pk=presentation.pk)
+    if variant == "image" and upload is None:
+        messages.error(request, "Choose an image for the image slide.")
+        return redirect("manage", pk=presentation.pk)
+
+    opts_raw = request.POST.get("options")
+    if opts_raw:
+        opts = []
+        for line in opts_raw.strip().splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            is_c = line.startswith("*")
+            t = line[1:].strip() if is_c else line
+            if t:
+                opts.append((t, is_c))
+    else:
+        opts = def_opts
+
+    slide = services.create_slide(
+        presentation,
+        slide_type=slide_type,
+        question=question,
+        options=opts,
+        scale_min=int(request.POST.get("scale_min", 1)),
+        scale_max=int(request.POST.get("scale_max", 5)),
+        min_label=request.POST.get("scale_min_label", "1 - Low" if slide_type == "scale" else ""),
+        max_label=request.POST.get("scale_max_label", "5 - High" if slide_type == "scale" else ""),
+        image=upload,
+        style={"variant": variant} if variant else None,
+    )
+
+    is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("ajax") == "1"
+    if is_ajax:
+        return JsonResponse({
+            "success": True,
+            "id": slide.id,
+            "type": slide.type,
+            "type_display": slide.get_type_display(),
+            "question": slide.question,
+            "scale_min": slide.scale_min,
+            "scale_max": slide.scale_max,
+            "scale_min_label": slide.scale_min_label,
+            "scale_max_label": slide.scale_max_label,
+            "options": [{"id": o.id, "text": o.text, "is_correct": o.is_correct} for o in slide.options.all()],
+            "style": slide.style,
+            "manage_url": reverse("manage", args=[presentation.pk]),
+        })
+
+    return redirect("manage", pk=presentation.pk)
+
+
+@login_required
+@require_POST
+def presentation_update_title(request, pk):
+    presentation = get_object_or_404(Presentation, pk=pk, owner=request.user)
+    title = request.POST.get("title", "").strip()
+    if title:
+        presentation.title = title[:200]
+        presentation.save(update_fields=["title"])
+        return JsonResponse({"success": True, "title": presentation.title})
+    return JsonResponse({"error": "Title cannot be empty"}, status=400)
+
+
+@login_required
+@require_POST
+def presentation_update_theme(request, pk):
+    presentation = get_object_or_404(Presentation, pk=pk, owner=request.user)
+    theme = request.POST.get("theme", "").strip()
+    if theme in dict(models.THEME_CHOICES):
+        presentation.theme = theme
+        presentation.save(update_fields=["theme"])
+        services.broadcast(presentation.pk, services.build_state(presentation, is_presenter=True))
+        return JsonResponse({
+            "success": True,
+            "theme": presentation.theme,
+            "slide_theme": presentation.slide_theme,
+        })
+    return JsonResponse({"error": "Invalid theme"}, status=400)
 
 
 @login_required
@@ -647,13 +803,29 @@ def slide_edit(request, pk):
                 notes=d.get("notes", ""),
                 explanation=d.get("explanation", ""),
             )
+            if "style" in request.POST:
+                slide.style = services.clean_style(request.POST.get("style"), keep_variant=(slide.style or {}).get("variant", ""))
+                slide.save(update_fields=["style"])
             services.broadcast(
                 slide.presentation_id,
                 services.build_state(slide.presentation, is_presenter=True),
             )
+            is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("ajax") == "1"
+            if is_ajax:
+                return JsonResponse({
+                    "success": True,
+                    "id": slide.id,
+                    "question": slide.question,
+                    "type": slide.type,
+                    "style": slide.style,
+                    "options": [{"id": o.id, "text": o.text, "is_correct": o.is_correct} for o in slide.options.all()],
+                })
             messages.success(request, "Question updated successfully.")
             return redirect("manage", pk=slide.presentation_id)
         else:
+            is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("ajax") == "1"
+            if is_ajax:
+                return JsonResponse({"success": False, "errors": form.errors}, status=400)
             messages.error(request, "Please check the question errors and try again.")
             return redirect("manage", pk=slide.presentation_id)
 
@@ -669,6 +841,8 @@ def slide_edit(request, pk):
         "required": slide.required,
         "notes": slide.notes,
         "explanation": slide.explanation,
+        "style": slide.style or {},
+        "image_url": slide.effective_image_url,
         "options": [{"id": o.id, "text": o.text, "is_correct": o.is_correct} for o in slide.options.all()],
     })
 
@@ -1078,6 +1252,17 @@ def session_export(request, pk, sid):
         for rank, entry in enumerate(board, start=1):
             writer.writerow([rank, _csv_safe(entry["name"]), entry["points"]])
     return response
+
+
+@login_required
+def presentation_leaderboard_json(request, pk):
+    """Returns the live leaderboard standings for the active presentation run."""
+    presentation = get_object_or_404(Presentation, pk=pk)
+    # Owner or presenter can inspect leaderboard
+    board = services.leaderboard(presentation, limit=10)
+    for i, row in enumerate(board, start=1):
+        row["rank"] = i
+    return JsonResponse({"leaderboard": board})
 
 
 @login_required

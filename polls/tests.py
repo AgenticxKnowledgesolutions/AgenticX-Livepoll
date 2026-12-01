@@ -1487,7 +1487,7 @@ class NavigationCleanupTests(TestCase):
             self.assertIn('aria-label="Presentation sections"', html, name)
 
     def test_sidebar_is_flat_and_global(self):
-        html = self.client.get(reverse("manage", args=[self.p.pk])).content.decode()
+        html = self.client.get(reverse("presentations_list")).content.decode()
         side = html[html.index('class="workspace-sidebar"'):html.index("</aside>")]
         self.assertIn(reverse("presentations_list"), side)
         self.assertIn(reverse("forms_dashboard"), side)
@@ -2190,3 +2190,247 @@ class QuestionLimitFieldTests(TestCase):
         self.client.post(url, {**base, "question_limit": "9999"})
         p.refresh_from_db()
         self.assertEqual(p.question_limit, 200)
+
+
+class SlideStyleAndVariantTests(TestCase):
+    """Text formatting saved per slide, plus the Heading / Text / Image content slides."""
+
+    def setUp(self):
+        self.user = make_user()
+        self.other = make_user("other")
+        self.p = make_presentation(self.user)
+        self.client.login(username="host", password="pw-12345-xyz")
+        self.slide = services.create_slide(
+            self.p, slide_type=Slide.POLL, question="Pick one", options=[("A", False), ("B", False)]
+        )
+
+    def edit(self, style, client=None):
+        return (client or self.client).post(
+            reverse("slide_edit", args=[self.slide.pk]),
+            {"type": "poll", "question": "Pick one", "option_text": ["A", "B"], "style": json.dumps(style), "ajax": "1"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+
+    def test_clean_style_keeps_only_safe_values(self):
+        self.assertEqual(
+            services.clean_style({"size": "xl", "bold": True, "align": "right", "color": "#B42318", "evil": "x"}),
+            {"size": "xl", "bold": True, "align": "right", "color": "#b42318"},
+        )
+        self.assertEqual(services.clean_style({"color": "red;background:url(x)", "size": "huge", "align": "up", "bold": "yes"}), {})
+        self.assertEqual(services.clean_style("not json"), {})
+
+    def test_style_is_saved_and_returned(self):
+        res = self.edit({"size": "lg", "italic": True, "color": "#0f7b5f"})
+        self.assertEqual(res.json()["style"], {"size": "lg", "italic": True, "color": "#0f7b5f"})
+        self.slide.refresh_from_db()
+        self.assertEqual(self.slide.style["size"], "lg")
+        data = self.client.get(reverse("slide_edit", args=[self.slide.pk])).json()
+        self.assertEqual(data["style"]["color"], "#0f7b5f")
+
+    def test_unsafe_style_is_dropped_on_save(self):
+        res = self.edit({"color": "red;x", "size": "huge", "variant": "heading"})
+        self.assertEqual(res.json()["style"], {})  # a normal slide cannot be turned into a variant this way
+
+    def test_style_reaches_the_audience_state_and_duplicates(self):
+        self.edit({"align": "center", "bold": True})
+        state = services.build_state(self.p)
+        self.assertEqual(state["slide"]["style"], {"align": "center", "bold": True})
+        self.slide.refresh_from_db()
+        copy = services.duplicate_slide(self.slide)
+        self.assertEqual(copy.style, {"align": "center", "bold": True})
+
+    def test_other_users_cannot_change_a_slides_style(self):
+        c = self.client_class()
+        c.login(username="other", password="pw-12345-xyz")
+        res = self.edit({"size": "xl"}, client=c)
+        self.assertEqual(res.status_code, 404)
+        self.slide.refresh_from_db()
+        self.assertEqual(self.slide.style, {})
+
+    def test_heading_and_text_slides_are_created_without_extra_bullets(self):
+        url = reverse("slide_create", args=[self.p.pk])
+        heading = self.client.post(url, {"type": "content", "variant": "heading", "ajax": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
+        self.assertEqual(heading["options"], [])
+        self.assertEqual(heading["style"], {"variant": "heading"})
+        text = self.client.post(url, {"type": "content", "variant": "text", "ajax": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()
+        self.assertEqual(len(text["options"]), 1)
+
+    def test_editing_a_heading_slide_keeps_its_variant(self):
+        url = reverse("slide_create", args=[self.p.pk])
+        sid = self.client.post(url, {"type": "content", "variant": "heading", "ajax": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()["id"]
+        res = self.client.post(
+            reverse("slide_edit", args=[sid]),
+            {"type": "content", "question": "Welcome", "style": json.dumps({"size": "xl"}), "ajax": "1"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res.json()["style"], {"size": "xl", "variant": "heading"})
+
+    def test_image_slide_needs_a_real_image(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        url = reverse("slide_create", args=[self.p.pk])
+        before = self.p.slides.count()
+        self.client.post(url, {"type": "content", "variant": "image"})
+        self.assertEqual(self.p.slides.count(), before)  # no file -> nothing created
+        fake = SimpleUploadedFile("x.txt", b"not an image", content_type="text/plain")
+        self.client.post(url, {"type": "content", "variant": "image", "image": fake})
+        self.assertEqual(self.p.slides.count(), before)  # not an image -> nothing created
+
+    def test_response_count_on_the_responses_tab(self):
+        answer(self.p, "u1", self.slide, option_id=self.slide.options.first().id)
+        self.assertEqual(self.p.response_count, 1)
+        page = self.client.get(reverse("manage", args=[self.p.pk]))
+        self.assertContains(page, 'pres-tab-count">1<')
+
+
+class FormSectionBranchingTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="branch_owner", password="pw-branch-123")
+        self.client.login(username="branch_owner", password="pw-branch-123")
+        from .form_models import Form
+        self.form = Form.objects.create(
+            owner=self.user,
+            title="Segmented Form",
+            status="published",
+            accepting_responses=True,
+        )
+
+    def test_autosave_forward_branching_and_section_actions(self):
+        payload = {
+            "title": "Segmented Form",
+            "description": "Role-based branching",
+            "sections": [
+                {
+                    "id": None,
+                    "temp_id": "sec_1",
+                    "title": "Screening",
+                    "after_section_action": "goto",
+                    "goto_section": "sec_3",
+                    "questions": [
+                        {
+                            "id": None,
+                            "temp_id": "q_1",
+                            "title": "Select track",
+                            "question_type": "multiple_choice",
+                            "is_required": True,
+                            "options": [
+                                {"text": "Track A", "go_to_section_id": "sec_2"},
+                                {"text": "Track B", "go_to_section_id": "sec_3"},
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "id": None,
+                    "temp_id": "sec_2",
+                    "title": "Track A Details",
+                    "after_section_action": "submit",
+                    "questions": [
+                        {
+                            "id": None,
+                            "temp_id": "q_2",
+                            "title": "Track A Question",
+                            "question_type": "short_answer",
+                            "is_required": True,
+                        }
+                    ],
+                },
+                {
+                    "id": None,
+                    "temp_id": "sec_3",
+                    "title": "Track B Details",
+                    "after_section_action": "next",
+                    "questions": [
+                        {
+                            "id": None,
+                            "temp_id": "q_3",
+                            "title": "Track B Question",
+                            "question_type": "short_answer",
+                            "is_required": True,
+                        }
+                    ],
+                },
+            ],
+        }
+        res = self.client.post(
+            reverse("form_autosave_api", args=[self.form.pk]),
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["status"], "ok")
+        self.assertIn("sec_1", body["section_id_map"])
+        self.assertIn("sec_2", body["section_id_map"])
+        self.assertIn("sec_3", body["section_id_map"])
+        self.assertIn("q_1", body["question_id_map"])
+
+        sections = list(self.form.sections.order_by("order"))
+        self.assertEqual(len(sections), 3)
+        self.assertEqual(sections[0].after_section_action, "goto")
+        self.assertEqual(sections[0].goto_section_id, sections[2].pk)
+        self.assertEqual(sections[1].after_section_action, "submit")
+
+        opts = list(sections[0].questions.first().options.order_by("order"))
+        self.assertEqual(opts[0].go_to_section_id, sections[1].pk)
+        self.assertEqual(opts[1].go_to_section_id, sections[2].pk)
+
+        # Public view should render submit button on Section 2 (not just last section)
+        pub_res = self.client.get(reverse("public_form_view", args=[self.form.share_code]))
+        self.assertEqual(pub_res.status_code, 200)
+        self.assertContains(pub_res, 'name="visited_sections"')
+        self.assertContains(pub_res, 'data-after-action="submit"')
+
+        # Submitting Track A (sections 1 & 2) should succeed even though Section 3 has a required question
+        q1 = sections[0].questions.first()
+        q2 = sections[1].questions.first()
+        submit_res = self.client.post(
+            reverse("public_form_submit", args=[self.form.share_code]),
+            {
+                "visited_sections": f"{sections[0].pk},{sections[1].pk}",
+                f"q_{q1.pk}": str(opts[0].pk),
+                f"q_{q2.pk}": "My Track A Answer",
+            },
+        )
+        self.assertEqual(submit_res.status_code, 200)
+        self.assertEqual(self.form.responses.count(), 1)
+        resp = self.form.responses.first()
+        self.assertEqual(resp.answers.count(), 2)
+
+        # Missing required question in a VISITED section must still fail cleanly (redirect with error)
+        fail_res = self.client.post(
+            reverse("public_form_submit", args=[self.form.share_code]),
+            {
+                "visited_sections": f"{sections[0].pk},{sections[1].pk}",
+                f"q_{q1.pk}": str(opts[0].pk),
+            },
+        )
+        self.assertEqual(fail_res.status_code, 302)
+        self.assertEqual(self.form.responses.count(), 1)
+
+    def test_form_templates_create_expected_structures(self):
+        from .form_models import Form
+        # Branched template (Event RSVP) via template_id
+        res_rsvp = self.client.post(
+            reverse("form_create_from_template"),
+            {"template_id": "rsvp"},
+        )
+        self.assertEqual(res_rsvp.status_code, 302)
+        rsvp_form = Form.objects.order_by("-id").first()
+        self.assertEqual(rsvp_form.title, "Event RSVP")
+        self.assertEqual(rsvp_form.sections.count(), 3)
+        secs = list(rsvp_form.sections.order_by("order"))
+        self.assertEqual(secs[1].after_section_action, "submit")
+        opts = list(secs[0].questions.order_by("order")[1].options.order_by("order"))
+        self.assertEqual(opts[0].go_to_section_id, secs[1].pk)
+        self.assertEqual(opts[1].go_to_section_id, secs[2].pk)
+
+        # Quiz template via template_id
+        res_quiz = self.client.post(
+            reverse("form_create_from_template"),
+            {"template_id": "quiz"},
+        )
+        self.assertEqual(res_quiz.status_code, 302)
+        quiz_form = Form.objects.order_by("-id").first()
+        self.assertEqual(quiz_form.title, "General Knowledge Assessment Quiz")
+        self.assertTrue(quiz_form.is_quiz)
+        self.assertEqual(quiz_form.total_points, 35)

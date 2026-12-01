@@ -504,18 +504,28 @@
         document.getElementById("remote-question").textContent = s.question;
         updateMetrics();
 
+        // Prev / Next boundary states
+        const prevBtn = document.getElementById("remote-prev-btn");
+        const nextBtn = document.getElementById("remote-next-btn");
+        const isFirstSlide = idx <= 1;
+        const isLastSlide = total > 0 && idx >= total;
+        if (prevBtn) prevBtn.disabled = isFirstSlide;
+        if (nextBtn) {
+          nextBtn.textContent = isLastSlide ? "End Presentation ✓" : "Next →";
+        }
+
         // Lock button status
         const lockBtn = document.getElementById("remote-toggle-lock");
         const lockIcon = document.getElementById("lock-icon");
         const lockLabel = document.getElementById("lock-label");
         if (s.voting_open) {
           lockBtn.classList.remove("active-lock");
-          lockIcon.textContent = "🔒";
-          lockLabel.textContent = "Lock Voting";
+          lockIcon.textContent = s.type === "quiz" ? "✨" : "🔒";
+          lockLabel.textContent = s.type === "quiz" ? "Reveal Answer" : "Lock Voting";
         } else {
           lockBtn.classList.add("active-lock");
           lockIcon.textContent = "🔓";
-          lockLabel.textContent = "Unlock Voting";
+          lockLabel.textContent = s.type === "quiz" ? "Hide / Reopen" : "Unlock Voting";
         }
 
         // Presenter Notes Content
@@ -548,7 +558,15 @@
 
       // Nav controls
       document.getElementById("remote-start-btn").onclick = () => send("start");
-      document.getElementById("remote-next-btn").onclick = () => send("next");
+      document.getElementById("remote-next-btn").onclick = () => {
+        const total = state ? (state.total || 0) : 0;
+        const idx = state ? ((state.index || 0) + 1) : 1;
+        if (total > 0 && idx >= total) {
+          if (confirm("End this live presentation?")) send("end_presentation");
+        } else {
+          send("next");
+        }
+      };
       document.getElementById("remote-prev-btn").onclick = () => send("prev");
 
       // Lock toggle
