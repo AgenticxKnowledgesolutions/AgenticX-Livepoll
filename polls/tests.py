@@ -814,6 +814,13 @@ class AdvancedFeatureTests(TestCase):
         test_user.refresh_from_db()
         self.assertFalse(test_user.is_active)
 
+        # 4. Staff user cannot block a superuser
+        super_u = User.objects.create_superuser(username="boss", email="boss@example.com", password="pwd")
+        blocked_res = self.client.post(reverse("platform_admin_toggle_user", args=[super_u.id]))
+        self.assertRedirects(blocked_res, reverse("platform_admin"))
+        super_u.refresh_from_db()
+        self.assertTrue(super_u.is_active)
+
     def test_no_email_based_password_reset(self):
         self.client.logout()
         self.assertEqual(self.client.get("/accounts/password_reset/").status_code, 404)

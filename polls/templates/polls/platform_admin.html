@@ -86,7 +86,11 @@
               {% endif %}
             </td>
             <td>
-              {% if u != request.user %}
+              {% if u == request.user %}
+                <span class="muted" style="font-size:0.8rem;">(Current)</span>
+              {% elif u.is_superuser and not request.user.is_superuser %}
+                <span class="muted" style="font-size:0.8rem;">Protected</span>
+              {% else %}
                 <form method="post" action="{% url 'platform_admin_toggle_user' u.id %}" style="display:inline;">
                   {% csrf_token %}
                   {% if u.is_active %}
@@ -95,8 +99,6 @@
                     <button class="btn secondary small" type="submit" style="color:#10b981;">Unblock</button>
                   {% endif %}
                 </form>
-              {% else %}
-                <span class="muted" style="font-size:0.8rem;">(Current)</span>
               {% endif %}
             </td>
           </tr>

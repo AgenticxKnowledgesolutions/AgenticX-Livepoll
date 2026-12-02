@@ -1312,6 +1312,9 @@ def platform_admin_toggle_user(request, user_id):
     if target_user == request.user:
         messages.error(request, "You cannot block yourself.")
         return redirect("platform_admin")
+    if target_user.is_superuser and not request.user.is_superuser:
+        messages.error(request, "Only a superuser can block or unblock another superuser.")
+        return redirect("platform_admin")
 
     target_user.is_active = not target_user.is_active
     target_user.save(update_fields=["is_active"])
