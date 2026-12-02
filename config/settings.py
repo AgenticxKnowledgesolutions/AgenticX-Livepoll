@@ -98,13 +98,25 @@ else:
         }
     }
 
-# Channel layer: in-memory locally, Redis in production.
+# Channel layer: in-memory locally (or when USE_INMEMORY_CHANNELS=1 on single-instance hosts), Redis in multi-worker production.
 REDIS_URL = os.getenv("REDIS_URL")
-if REDIS_URL:
+USE_INMEMORY_CHANNELS = os.getenv("USE_INMEMORY_CHANNELS", "0") == "1"
+if REDIS_URL and not USE_INMEMORY_CHANNELS:
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
-            "CONFIG": {"hosts": [REDIS_URL]},
+            "CONFIG": {
+                "hosts": [
+                    {
+                        "address": REDIS_URL,
+                        "health_check_interval": 25,
+                        "socket_keepalive": True,
+                        "retry_on_timeout": True,
+                        "socket_connect_timeout": 5,
+                        "socket_timeout": 15,
+                    }
+                ],
+            },
         }
     }
 else:
