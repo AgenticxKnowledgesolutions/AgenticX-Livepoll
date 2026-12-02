@@ -64,10 +64,13 @@ class PollConsumer(AsyncJsonWebsocketConsumer):
     async def receive_json(self, content, **kwargs):
         if not isinstance(content, dict):
             return
+        kind = content.get("type")
+        if kind == "ping":
+            await self.send_json({"type": "pong"})
+            return
         if not self.is_presenter and self.rate_limited():
             await self.send_json({"type": "error", "code": "slow_down"})
             return
-        kind = content.get("type")
         if kind == "answer":
             await self.handle_answer(content)
         elif kind == "set_nickname":

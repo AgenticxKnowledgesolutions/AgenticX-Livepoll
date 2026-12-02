@@ -720,17 +720,29 @@
   els.nameInput.onkeydown = (e) => { if (e.key === "Enter") saveName(els.nameInput.value.trim() || "Guest"); };
 
   // ----------------------------------------------------------- websocket
+  let heartbeatTimer = null;
+  let reconnectTimer = null;
+
   function connect() {
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(proto + "://" + location.host + "/ws/p/" + code + "/");
 
     ws.onopen = () => {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      heartbeatTimer = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "ping" }));
+        }
+      }, 20000);
       els.connection.classList.remove("is-offline");
       els.connection.textContent = "CONNECTED";
     };
 
     ws.onmessage = (event) => {
       const msg = JSON.parse(event.data);
+      if (msg.type === "pong") return;
       if (msg.type === "state") {
         state = msg;
         notice = "";
@@ -760,14 +772,30 @@
     };
 
     ws.onclose = () => {
+      if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
       els.status.hidden = false;
       els.status.classList.add("is-reconnecting");
       els.status.textContent = "Reconnecting…";
       els.connection.classList.add("is-offline");
       els.connection.textContent = "RECONNECTING";
-      setTimeout(connect, 1500);
+      if (!reconnectTimer) {
+        reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, 1500);
+      }
     };
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && (!ws || ws.readyState === WebSocket.CLOSED)) {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      connect();
+    }
+  });
+  window.addEventListener("online", () => {
+    if (!ws || ws.readyState === WebSocket.CLOSED) {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      connect();
+    }
+  });
 
   connect();
 
