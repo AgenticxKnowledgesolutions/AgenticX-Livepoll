@@ -1,6 +1,6 @@
 {% extends "polls/base.html" %}
 {% load static %}
-{% block title %}{{ presentation.title }} · AgenticX Voice{% endblock %}
+{% block title %}{{ presentation.title }} · AgenticX Poll{% endblock %}
 {% block main_class %}studio-container{% endblock %}
 {% block content %}
 <div class="editor-page">
@@ -2008,7 +2008,7 @@
   if (document.getElementById("share-device")) {
     document.getElementById("share-device").onclick = () => {
       if (navigator.share) {
-        navigator.share({ title: "{{ presentation.title }}", text: "Join on AgenticX Voice", url: fullJoinUrl }).catch(() => {});
+        navigator.share({ title: "{{ presentation.title }}", text: "Join on AgenticX Poll", url: fullJoinUrl }).catch(() => {});
       } else {
         navigator.clipboard.writeText(fullJoinUrl).then(() => showToast("Direct link copied!"));
       }

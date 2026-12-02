@@ -1,6 +1,6 @@
 {% extends "polls/base.html" %}
 {% load static %}
-{% block title %}Presenting · {{ presentation.title }} · AgenticX Voice{% endblock %}
+{% block title %}Presenting · {{ presentation.title }} · AgenticX Poll{% endblock %}
 {% block body_class %}presenter-page{% endblock %}
 {% block main_class %}presenter-main{% endblock %}
 {% block content %}
@@ -34,7 +34,7 @@
   <header class="presenter-top" data-motion="rise">
     <a class="brand" href="{% url 'manage' presentation.pk %}" aria-label="Back to presentation editor">
       <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="30" height="30">
-      <span>AgenticX <span class="brand-voice">Voice</span></span>
+      <span>AgenticX <span class="brand-voice">Poll</span></span>
     </a>
     <div class="presenter-top-actions">
       <span class="presenter-live"><i></i> LIVE</span>

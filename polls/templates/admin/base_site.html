@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% load static %}
 
-{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | AgenticX Voice Admin{% endblock %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | AgenticX Poll Admin{% endblock %}
 
 {% block extrastyle %}
   {{ block.super }}
@@ -9,7 +9,7 @@
 {% endblock %}
 
 {% block branding %}
-  <div id="site-name"><a href="{% url 'admin:index' %}">AgenticX Voice <span>Administration</span></a></div>
+  <div id="site-name"><a href="{% url 'admin:index' %}">AgenticX Poll <span>Administration</span></a></div>
 {% endblock %}
 
 {% block nav-global %}{% endblock %}

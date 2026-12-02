@@ -1,6 +1,6 @@
 {% extends "polls/base.html" %}
 {% load static %}
-{% block title %}My presentations · AgenticX Voice{% endblock %}
+{% block title %}My presentations · AgenticX Poll{% endblock %}
 {% block content %}
 <div class="list-page">
 <header class="page-header" data-motion="rise">
@@ -213,11 +213,11 @@ l.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.prev
       qrImg.src = data.qr;
       qrDownload.href = data.qr + "?download=1";
 
-      const shareText = "Join my live session on AgenticX Voice: " + fullUrl + " (Code: " + data.code + ")";
+      const shareText = "Join my live session on AgenticX Poll: " + fullUrl + " (Code: " + data.code + ")";
 
       deviceBtn.onclick = () => {
         if (navigator.share) {
-          navigator.share({ title: data.title, text: "Join on AgenticX Voice", url: fullUrl }).catch(() => {});
+          navigator.share({ title: data.title, text: "Join on AgenticX Poll", url: fullUrl }).catch(() => {});
         } else {
           navigator.clipboard.writeText(fullUrl).then(() => showToast("Link copied!"));
         }
