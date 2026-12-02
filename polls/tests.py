@@ -429,6 +429,31 @@ class AITests(TestCase):
         self.assertTrue(second["cached"])
         self.assertEqual(summarize.call_count, 1)
 
+    @override_settings(GEMINI_API_KEY="none", ANTHROPIC_API_KEY="none")
+    def test_placeholder_keys_do_not_enable_ai(self):
+        self.assertFalse(ai.ai_enabled())
+
+    @override_settings(GEMINI_API_KEY="gem-test-key", ANTHROPIC_API_KEY="")
+    def test_gemini_api_routes_ask_without_anthropic(self):
+        self.assertTrue(ai.ai_enabled())
+        fake_payload = json.dumps({
+            "candidates": [{"content": {"parts": [{"text": '{"summary": "ok"}'}]}}]
+        }).encode("utf-8")
+
+        class _FakeResp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self):
+                return fake_payload
+
+        with patch("urllib.request.urlopen", return_value=_FakeResp()) as mock_open:
+            reply = ai._ask("sys", "usr", max_tokens=100, model="claude-haiku-5-5")
+        self.assertEqual(reply, '{"summary": "ok"}')
+        req_arg = mock_open.call_args[0][0]
+        self.assertIn("gemini-2.5-flash:generateContent?key=gem-test-key", req_arg.full_url)
+
 
 @override_settings(CHANNEL_LAYERS=IN_MEMORY_LAYER)
 class ConsumerTests(TransactionTestCase):

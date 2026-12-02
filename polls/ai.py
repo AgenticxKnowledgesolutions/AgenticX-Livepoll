@@ -17,14 +17,52 @@ UNTRUSTED_NOTE = (
 )
 
 
+def _clean_key(val):
+    cleaned = (val or "").strip()
+    return "" if cleaned.lower() in ("", "none", "null") else cleaned
+
+
 def ai_enabled():
-    return bool(settings.ANTHROPIC_API_KEY)
+    return bool(
+        _clean_key(getattr(settings, "GEMINI_API_KEY", ""))
+        or _clean_key(getattr(settings, "ANTHROPIC_API_KEY", ""))
+    )
+
+
+def _ask_gemini(api_key, system, user, max_tokens=1500, model=None):
+    import urllib.request
+
+    chosen = model if (model and not str(model).startswith("claude-")) else getattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{chosen}:generateContent?key={api_key}"
+    payload = {
+        "system_instruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": user}]}],
+        "generationConfig": {"maxOutputTokens": max_tokens},
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise ValueError("Gemini API returned no candidates")
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    return "".join(p.get("text", "") for p in parts)
 
 
 def _ask(system, user, max_tokens=1500, model=None):
+    gemini_key = _clean_key(getattr(settings, "GEMINI_API_KEY", ""))
+    if gemini_key:
+        return _ask_gemini(gemini_key, system, user, max_tokens=max_tokens, model=model)
+
+    anthropic_key = _clean_key(getattr(settings, "ANTHROPIC_API_KEY", ""))
     import anthropic  # imported lazily so the app runs without the package/key
 
-    client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+    client = anthropic.Anthropic(api_key=anthropic_key)
     message = client.messages.create(
         model=model or settings.ANTHROPIC_MODEL,
         max_tokens=max_tokens,

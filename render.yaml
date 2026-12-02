@@ -26,7 +26,9 @@ services:
           type: keyvalue
           name: agenticx-voice-redis
           property: connectionString
-      # Optional AI features: paste your key in the Render dashboard (never commit it).
+      # Optional AI features: paste a free Gemini key or Anthropic key (never commit it).
+      - key: GEMINI_API_KEY
+        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
 
