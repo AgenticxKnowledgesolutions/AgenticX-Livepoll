@@ -22,6 +22,8 @@
   let audTimerTotal = 0;
   let renderedSlideId = null;
   let lastRenderedMessage = null;
+  let pendingOptionId = null;
+  let editingVote = false;
   const reducedMotion = window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -135,6 +137,8 @@
     els.poll.hidden = false;
     if (slide.id !== renderedSlideId) {
       renderedSlideId = slide.id;
+      pendingOptionId = null;
+      editingVote = false;
       if (!reducedMotion) {
         els.poll.classList.remove("question-transition");
         void els.poll.offsetWidth;
@@ -249,17 +253,66 @@
     const m = mine();
     const revealed = slide.correct_option_id != null;
     const locked = !slide.voting_open || (slide.type === "quiz" && revealed);
+
+    // Mentimeter-style confirmation screen after submitting (until revealed or slide changes)
+    if (m.vote !== null && !revealed && !editingVote) {
+      const card = document.createElement("div");
+      card.className = "audience-submitted-card";
+
+      const ring = document.createElement("div");
+      ring.className = "submitted-check-ring";
+      ring.setAttribute("aria-hidden", "true");
+      ring.textContent = "✓";
+
+      const heading = document.createElement("h2");
+      heading.className = "submitted-title";
+      heading.textContent = "Thanks for your response";
+
+      const sub = document.createElement("p");
+      sub.className = "submitted-sub muted";
+      sub.textContent = slide.voting_open
+        ? "Waiting for the presenter to continue."
+        : "Voting is closed. Waiting for the presenter to continue.";
+
+      card.append(ring, heading, sub);
+
+      if (slide.type === "poll" && slide.voting_open) {
+        const changeBtn = document.createElement("button");
+        changeBtn.type = "button";
+        changeBtn.className = "btn secondary small submitted-change-btn";
+        changeBtn.textContent = "Change response";
+        changeBtn.onclick = () => {
+          editingVote = true;
+          pendingOptionId = m.vote;
+          render();
+        };
+        card.appendChild(changeBtn);
+      }
+
+      els.body.appendChild(card);
+      els.message.textContent = "";
+      return;
+    }
+
+    const activeSelection = pendingOptionId !== null ? pendingOptionId : m.vote;
     const wrap = document.createElement("div");
     wrap.className = "options";
+    let submitBtn = null;
+
     slide.options.forEach((option) => {
       const btn = document.createElement("button");
       btn.type = "button";
       let cls = "option-btn";
-      if (option.id === m.vote) cls += " chosen";
+      if (option.id === activeSelection) cls += " chosen";
       if (revealed && option.id === slide.correct_option_id) cls += " correct";
       if (revealed && option.id === m.vote && option.id !== slide.correct_option_id) cls += " wrong";
       btn.className = cls;
-      btn.appendChild(document.createTextNode(option.text));
+
+      const textSpan = document.createElement("span");
+      textSpan.className = "option-text";
+      textSpan.textContent = option.text;
+      btn.appendChild(textSpan);
+
       if (revealed && option.id === slide.correct_option_id) {
         const label = document.createElement("span");
         label.className = "option-result-label";
@@ -270,14 +323,40 @@
         label.className = "option-result-label";
         label.textContent = "✕ Your answer";
         btn.appendChild(label);
+      } else if (!revealed) {
+        const radio = document.createElement("span");
+        radio.className = "option-radio";
+        radio.setAttribute("aria-hidden", "true");
+        btn.appendChild(radio);
       }
+
       btn.disabled = locked;
       btn.onclick = () => {
-        if (!locked) answer(slide, { option_id: option.id, allow_change: true });
+        if (locked) return;
+        pendingOptionId = option.id;
+        wrap.querySelectorAll(".option-btn").forEach((b) => b.classList.remove("chosen"));
+        btn.classList.add("chosen");
+        if (submitBtn) submitBtn.disabled = false;
       };
       wrap.appendChild(btn);
     });
     els.body.appendChild(wrap);
+
+    if (!locked) {
+      submitBtn = document.createElement("button");
+      submitBtn.type = "button";
+      submitBtn.className = "btn audience-submit-btn";
+      submitBtn.textContent = "Submit";
+      submitBtn.disabled = activeSelection === null;
+      submitBtn.onclick = () => {
+        if (pendingOptionId === null && m.vote === null) return;
+        const chosenId = pendingOptionId !== null ? pendingOptionId : m.vote;
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Submitting…";
+        answer(slide, { option_id: chosenId, allow_change: true });
+      };
+      els.body.appendChild(submitBtn);
+    }
 
     if (revealed) {
       if (slide.explanation) {
@@ -299,10 +378,6 @@
           ? "✕ Incorrect answer · " + m.total_points + " total points"
           : "✕ Incorrect answer";
       }
-    } else if (m.vote !== null) {
-      els.message.textContent = slide.type === "quiz"
-        ? "Answer locked in. Waiting for reveal…"
-        : (slide.voting_open ? "✓ Choice recorded. Tap any other option to change your vote." : "Voting closed. Answer recorded!");
     } else if (!slide.voting_open) {
       els.message.textContent = "Voting is closed for this question.";
     } else {
@@ -750,6 +825,8 @@
         render();
       } else if (msg.type === "answered" && state && state.slide && state.slide.id === msg.slide_id) {
         state.mine = msg.mine;
+        editingVote = false;
+        pendingOptionId = null;
         render();
       } else if (msg.type === "nickname" && state) {
         state.mine = Object.assign({}, state.mine, { nickname: msg.nickname });

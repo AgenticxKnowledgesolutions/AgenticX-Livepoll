@@ -8541,6 +8541,121 @@ h1, h2, h3, h4, h5, h6, p, label, .question-label, .sidebar-link, .btn, .card-ti
   margin-bottom: 10px;
 }
 
+/* Mentimeter-style Audience Pill Options, Submit Button & Thank-You Card */
+.audience .options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+}
+.audience .option-btn {
+  border-radius: 999px;
+  padding: 14px 20px;
+  min-height: 54px;
+  font-size: 1rem;
+}
+.audience .option-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.option-radio {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #CBD5E1;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.option-btn.chosen .option-radio {
+  border-color: var(--primary, #FFB020);
+  background: var(--primary, #FFB020);
+  box-shadow: inset 0 0 0 4px #FFFFFF;
+}
+.audience-submit-btn {
+  display: block;
+  margin: 22px auto 4px;
+  min-width: 170px;
+  padding: 12px 30px;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.audience-submit-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.audience-submitted-card {
+  text-align: center;
+  padding: 28px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: option-in 0.28s ease both;
+}
+.submitted-check-ring {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #ECFDF5;
+  color: #059669;
+  border: 2px solid #A7F3D0;
+  display: grid;
+  place-items: center;
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+.submitted-title {
+  margin: 4px 0 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #14213D;
+}
+.submitted-sub {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.submitted-change-btn {
+  margin-top: 8px;
+  border-radius: 999px;
+}
+
+@media (max-width: 640px) {
+  body.audience-page {
+    overflow-x: hidden;
+  }
+  .audience-main {
+    width: min(100% - 24px, 520px);
+    padding: 14px 0 98px;
+  }
+  .audience-header {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .audience-header .brand {
+    font-size: 0.98rem;
+  }
+  .audience .option-btn {
+    padding: 12px 16px;
+    min-height: 50px;
+    font-size: 0.96rem;
+  }
+  .audience-submit-btn {
+    width: 100%;
+    max-width: 260px;
+    min-height: 48px;
+  }
+  .audience-reaction-bar {
+    bottom: 12px;
+    padding: 6px 12px;
+    gap: 8px;
+  }
+}
+
 /* ============================================================== */
 /* LIVE LEADERBOARD STAGE & PODIUM (Presenter Full-Screen Overlay) */
 /* ============================================================== */
@@ -8960,4 +9075,119 @@ h1, h2, h3, h4, h5, h6, p, label, .question-label, .sidebar-link, .btn, .card-ti
   letter-spacing: 0.04em;
   color: #64748B;
   margin-bottom: 10px;
+}
+
+/* Mentimeter-style Audience Pill Options, Submit Button & Thank-You Card */
+.audience .options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+}
+.audience .option-btn {
+  border-radius: 999px;
+  padding: 14px 20px;
+  min-height: 54px;
+  font-size: 1rem;
+}
+.audience .option-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.option-radio {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #CBD5E1;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.option-btn.chosen .option-radio {
+  border-color: var(--primary, #FFB020);
+  background: var(--primary, #FFB020);
+  box-shadow: inset 0 0 0 4px #FFFFFF;
+}
+.audience-submit-btn {
+  display: block;
+  margin: 22px auto 4px;
+  min-width: 170px;
+  padding: 12px 30px;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.audience-submit-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.audience-submitted-card {
+  text-align: center;
+  padding: 28px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: option-in 0.28s ease both;
+}
+.submitted-check-ring {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #ECFDF5;
+  color: #059669;
+  border: 2px solid #A7F3D0;
+  display: grid;
+  place-items: center;
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+.submitted-title {
+  margin: 4px 0 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #14213D;
+}
+.submitted-sub {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.submitted-change-btn {
+  margin-top: 8px;
+  border-radius: 999px;
+}
+
+@media (max-width: 640px) {
+  body.audience-page {
+    overflow-x: hidden;
+  }
+  .audience-main {
+    width: min(100% - 24px, 520px);
+    padding: 14px 0 98px;
+  }
+  .audience-header {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .audience-header .brand {
+    font-size: 0.98rem;
+  }
+  .audience .option-btn {
+    padding: 12px 16px;
+    min-height: 50px;
+    font-size: 0.96rem;
+  }
+  .audience-submit-btn {
+    width: 100%;
+    max-width: 260px;
+    min-height: 48px;
+  }
+  .audience-reaction-bar {
+    bottom: 12px;
+    padding: 6px 12px;
+    gap: 8px;
+  }
 }
