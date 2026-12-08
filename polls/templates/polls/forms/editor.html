@@ -1,1130 +1,1174 @@
 {% extends "polls/base.html" %}
-{% load static %}
-{% block title %}{{ form.title }} · Google Forms Editor · AgenticX Polls{% endblock %}
+{% block title %}{{ form.title }} · Form editor · AgenticX Polls{% endblock %}
 
 {% block content %}
 <h1 class="sr-only">Form editor: {{ form.title }}</h1>
-<div id="form-editor-app" class="google-form-editor-shell fe-shell"
-     data-pk="{{ form.pk }}"
-     data-csrf="{{ csrf_token }}"
-     data-theme="{{ form.theme }}">
+<div id="form-editor-app" class="fe-shell" data-pk="{{ form.pk }}" data-theme="{{ form.theme_preset }}">
 
-  <!-- TOP BAR: back, title, save status, panels, import / preview / publish -->
   <div class="form-editor-topbar fe-topbar">
     <div class="fe-topbar-left">
-      <a href="{% url 'forms_dashboard' %}" class="fe-back" title="Back to Forms">← Forms</a>
-      <input type="text" id="topbar-title-input" class="fe-title-input" value="{{ form.title }}" placeholder="Untitled form" aria-label="Form title">
+      <a href="{% url 'forms_dashboard' %}" class="fe-back">← Forms</a>
+      <input type="text" id="topbar-title-input" class="fe-title-input" value="{{ form.title }}" placeholder="Untitled form" aria-label="Form title" maxlength="255">
       <span id="save-status-badge" class="fe-save" role="status" aria-live="polite">Saved</span>
     </div>
 
     <div class="form-editor-topbar-tabs fe-tabs">
-      <button type="button" class="tab-btn active is-active" id="tab-questions-btn" onclick="switchEditorTab('questions')">Questions</button>
-      <a href="{% url 'form_responses_view' form.pk %}">Responses <span class="fe-count">{{ form.responses.count }}</span></a>
+      <button type="button" class="tab-btn is-active" id="tab-questions-btn" onclick="switchEditorTab('questions')">Questions</button>
+      <a href="{% url 'form_responses_view' form.pk %}">Responses <span class="fe-count">{{ form.response_count }}</span></a>
       <button type="button" class="tab-btn" id="tab-settings-btn" onclick="openSettingsModal()">Settings</button>
     </div>
 
     <div class="form-editor-topbar-actions fe-actions">
       <button type="button" class="btn secondary small" id="topbar-undo-btn" onclick="performUndo()" title="Undo (Ctrl+Z)" disabled>Undo</button>
       <button type="button" class="btn secondary small" id="topbar-redo-btn" onclick="performRedo()" title="Redo (Ctrl+Y)" disabled>Redo</button>
-      <button type="button" class="btn secondary small" onclick="openThemeModal()" title="Customize theme">Theme</button>
-      <button type="button" class="btn secondary small" onclick="openImportModal()" title="Import questions">Import</button>
-      <button type="button" class="btn secondary small" onclick="openPreviewModal()" title="Preview form">Preview</button>
-      <button type="button" class="btn small" id="publish-toggle-btn" onclick="openShareModal()"
-              {% if form.status == 'published' %}style="background:#0D9488;color:#FFFFFF;border-color:#0D9488;"{% endif %}
-              title="Publish and share form">{% if form.status == 'published' %}Live · Share{% else %}Publish &amp; Share{% endif %}</button>
+      <button type="button" class="btn secondary small" onclick="openThemeModal()">Theme</button>
+      <button type="button" class="btn secondary small" onclick="openImportModal()">Import</button>
+      <button type="button" class="btn secondary small" onclick="openPreviewModal()">Preview</button>
+      <a class="btn secondary small" id="present-form-btn" href="{% url 'form_present' form.pk %}" target="_blank" rel="noopener" title="Show the join QR code and live results on a big screen">Present</a>
+      <button type="button" class="btn small" id="publish-toggle-btn" onclick="openShareModal()">{% if form.status == 'published' %}Live · Share{% else %}Publish &amp; share{% endif %}</button>
     </div>
   </div>
 
   <div class="fe-layout">
-  <!-- FORM CONTAINER -->
-  <div id="form-structure-container">
-    <!-- FORM HEADER CARD -->
-    <div class="google-form-card" id="form-header-card" style="background:#FFFFFF;border-top:10px solid #FFB020;border-radius:12px;padding:24px 28px;box-shadow:0 2px 8px rgba(0,0,0,0.06);margin-bottom:20px;position:relative;">
-      <input type="text" id="form-title-input" value="{{ form.title }}" placeholder="Form Title"
-             style="font-size:2rem;font-weight:800;color:#14213D;width:100%;border:none;border-bottom:1.5px solid #E2E8F0;outline:none;padding:6px 0 10px;margin-bottom:12px;box-sizing:border-box;"
-             onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='#E2E8F0';triggerAutoSave();">
-      <textarea id="form-description-input" placeholder="Form description" rows="2"
-                style="font-size:0.95rem;color:#475569;width:100%;border:none;border-bottom:1px solid #E2E8F0;outline:none;padding:4px 0 8px;resize:vertical;font-family:inherit;box-sizing:border-box;"
-                onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='#E2E8F0';triggerAutoSave();">{{ form.description }}</textarea>
+    <div id="form-structure-container">
+      <div class="fe-card fe-head-card ff-font-{{ form.font_style }}" id="form-header-card">
+        <input type="text" id="form-title-input" class="fe-form-title" value="{{ form.title }}" placeholder="Form title" aria-label="Form title" maxlength="255">
+        <textarea id="form-description-input" class="fe-form-desc" placeholder="Form description" rows="2" aria-label="Form description">{{ form.description }}</textarea>
+        <div id="quiz-banner" class="fe-quiz-banner" {% if not form.is_quiz %}hidden{% endif %}>
+          <span>Quiz · total <strong id="total-points-display">{{ form.total_points }}</strong> points. Open "Answer key" on a choice question to set the right answer.</span>
+          <button type="button" class="fe-link" onclick="openSettingsModal()">Quiz settings</button>
+        </div>
+      </div>
 
-      <!-- Quiz Indicator Banner -->
-      <div id="quiz-banner" style="{% if not form.is_quiz %}display:none;{% endif %}margin-top:14px;background:#FFFBEB;border:1px solid #FDE68A;padding:8px 12px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-size:0.82rem;color:#92400E;font-weight:700;">Quiz mode active (Total Points: <span id="total-points-display">{{ form.total_quiz_points|default:0 }}</span> pts)</span>
-        <button type="button" onclick="openSettingsModal('quiz')" style="background:none;border:none;font-size:0.8rem;color:#B45309;font-weight:700;cursor:pointer;text-decoration:underline;">Configure Grading</button>
+      <div id="sections-container"></div>
+
+      <div class="fe-bottom-add">
+        <button type="button" class="btn secondary" onclick="addNewQuestion()">Add question</button>
       </div>
     </div>
-
-    <!-- SECTIONS & QUESTIONS LIST -->
-    <div id="sections-container">
-      <!-- Rendered dynamically by JavaScript or initial Django payload -->
-    </div>
-
-    <!-- Bottom Add Question Button -->
-    <div style="text-align:center;margin-top:24px;">
-      <button type="button" class="btn secondary" onclick="addNewQuestion()" style="padding:10px 24px;border-radius:24px;">
-        <span aria-hidden="true">＋</span> Add Question
+    <div id="floating-action-bar" class="fe-addbar" role="toolbar" aria-label="Add to form">
+      <button type="button" class="fe-addbar-btn" onclick="addNewQuestion()" title="Add question" aria-label="Add question">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+        <span class="fe-addbar-label">Add question</span>
+      </button>
+      <button type="button" class="fe-addbar-btn" onclick="openImportModal()" title="Import questions" aria-label="Import questions">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9.5 14.5 12 12l2.5 2.5"/></svg>
+        <span class="fe-addbar-label">Import</span>
+      </button>
+      <button type="button" class="fe-addbar-btn" onclick="addNewSection()" title="Add section" aria-label="Add section">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>
+        <span class="fe-addbar-label">Add section</span>
       </button>
     </div>
   </div>
-  <div id="floating-action-bar" class="fe-addbar" role="toolbar" aria-label="Add to form">
-    <button type="button" class="btn secondary small" onclick="addNewQuestion()" title="Add question">Add question</button>
-    <button type="button" class="btn secondary small" onclick="addNewSection()" title="Add section">Add section</button>
-  </div>
-  </div>
 </div>
 
-<!-- ============================================================================== -->
-<!-- MODAL: SETTINGS -->
-<!-- ============================================================================== -->
-<div id="settings-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.5);z-index:9999;align-items:center;justify-content:center;">
-  <div style="background:#FFFFFF;border-radius:16px;padding:28px;width:90%;max-width:600px;max-height:85vh;overflow-y:auto;box-shadow:0 12px 36px rgba(20,33,61,0.2);">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;border-bottom:1px solid #E2E8F0;padding-bottom:12px;">
-      <h3 style="font-size:1.3rem;color:#14213D;margin:0;">Form Settings</h3>
-      <button type="button" onclick="closeSettingsModal()" style="background:none;border:none;font-size:1.2rem;color:#94A3B8;cursor:pointer;">✕</button>
+<!-- SETTINGS -->
+<div id="settings-modal" class="fe-modal" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="fe-modal-box">
+    <div class="fe-modal-head">
+      <h2 id="settings-title">Form settings</h2>
+      <button type="button" class="fe-x" onclick="closeSettingsModal()" aria-label="Close settings">✕</button>
     </div>
-
     <form id="settings-form" onsubmit="saveSettings(event)">
-      <!-- Section 1: Quiz Mode -->
-      <div style="margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid #F1F5F9;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div>
-            <strong style="font-size:1rem;color:#14213D;display:block;">Make this a quiz</strong>
-            <span style="font-size:0.82rem;color:#64748B;">Assign point values, set correct answers, and automatically grade responses.</span>
-          </div>
-          <input type="checkbox" id="setting-is-quiz" name="is_quiz" {% if form.is_quiz %}checked{% endif %} style="width:20px;height:20px;accent-color:#FFB020;cursor:pointer;">
+      <fieldset class="fe-set">
+        <legend>Quiz</legend>
+        <label class="fe-check"><input type="checkbox" id="setting-is-quiz" name="is_quiz" {% if form.is_quiz %}checked{% endif %}> Make this a quiz (points and automatic grading)</label>
+        <div id="quiz-subsettings" {% if not form.is_quiz %}hidden{% endif %}>
+          <label class="fe-check"><input type="checkbox" name="release_scores_immediately" {% if form.release_scores_immediately %}checked{% endif %}> Show the score right after submitting</label>
+          <label class="fe-check"><input type="checkbox" name="show_point_values" {% if form.show_point_values %}checked{% endif %}> Show point values on questions</label>
         </div>
-
-        <div id="quiz-subsettings" style="{% if not form.is_quiz %}display:none;{% endif %}margin-top:12px;padding-left:14px;border-left:2px solid #FFB020;">
-          <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:8px;">
-            <input type="checkbox" name="show_quiz_score" {% if form.show_quiz_score %}checked{% endif %} style="accent-color:#FFB020;">
-            Show score to respondent immediately after submission
-          </label>
-          <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:8px;">
-            <input type="checkbox" name="show_correct_answers" {% if form.show_correct_answers %}checked{% endif %} style="accent-color:#FFB020;">
-            Reveal correct answers to respondents
-          </label>
+      </fieldset>
+      <fieldset class="fe-set">
+        <legend>Responses</legend>
+        <label class="fe-check"><input type="checkbox" name="accepting_responses" {% if form.accepting_responses %}checked{% endif %}> Accepting responses</label>
+        <label class="fe-check"><input type="checkbox" name="collect_emails" {% if form.collect_emails %}checked{% endif %}> Ask for the respondent's email</label>
+        <label class="fe-check"><input type="checkbox" name="limit_one_response" {% if form.limit_one_response %}checked{% endif %}> Limit to 1 response (per signed-in account or browser)</label>
+        <label class="fe-check"><input type="checkbox" name="allow_response_editing" {% if form.allow_response_editing %}checked{% endif %}> Let respondents edit after submitting</label>
+        <label class="fe-check"><input type="checkbox" name="show_submit_another" {% if form.show_submit_another %}checked{% endif %}> Show a link to submit another response</label>
+        <div class="fe-two">
+          <label>Max responses <input type="number" min="0" name="max_responses" value="{% if form.max_responses %}{{ form.max_responses }}{% endif %}" placeholder="Unlimited"></label>
+          <label>Stop accepting at <input type="datetime-local" name="close_date" value="{{ close_date_local }}"></label>
         </div>
-      </div>
-
-      <!-- Section 2: Responses Settings -->
-      <div style="margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid #F1F5F9;">
-        <strong style="font-size:1rem;color:#14213D;display:block;margin-bottom:12px;">Responses Settings</strong>
-        
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:10px;">
-          <input type="checkbox" name="collect_emails" {% if form.collect_emails %}checked{% endif %} style="accent-color:#FFB020;">
-          Collect email addresses
-        </label>
-
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:10px;">
-          <input type="checkbox" name="limit_one_response" {% if form.limit_one_response %}checked{% endif %} style="accent-color:#FFB020;">
-          Limit to 1 response (per IP / authenticated respondent)
-        </label>
-
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:10px;">
-          <input type="checkbox" name="allow_multiple_submissions" {% if form.allow_multiple_submissions %}checked{% endif %} style="accent-color:#FFB020;">
-          Show link to submit another response
-        </label>
-
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:12px;">
-          <input type="checkbox" name="is_accepting_responses" {% if form.is_accepting_responses %}checked{% endif %} style="accent-color:#FFB020;">
-          Accepting responses
-        </label>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px;">
-          <div>
-            <label style="font-size:0.8rem;color:#64748B;display:block;margin-bottom:4px;font-weight:600;">Max Responses (Optional)</label>
-            <input type="number" name="max_responses" value="{{ form.max_responses|default:'' }}" placeholder="Unlimited" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;box-sizing:border-box;">
-          </div>
-          <div>
-            <label style="font-size:0.8rem;color:#64748B;display:block;margin-bottom:4px;font-weight:600;">Closing Deadline (Optional)</label>
-            <input type="datetime-local" name="closing_date" value="{{ form.closing_date|date:'Y-m-d\\TH:i' }}" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;box-sizing:border-box;">
-          </div>
-        </div>
-      </div>
-
-      <!-- Section 3: Presentation Settings -->
-      <div style="margin-bottom:20px;">
-        <strong style="font-size:1rem;color:#14213D;display:block;margin-bottom:12px;">Presentation Settings</strong>
-
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:10px;">
-          <input type="checkbox" name="show_progress_bar" {% if form.show_progress_bar %}checked{% endif %} style="accent-color:#FFB020;">
-          Show progress bar
-        </label>
-
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#14213D;margin-bottom:14px;">
-          <input type="checkbox" name="shuffle_questions" {% if form.shuffle_questions %}checked{% endif %} style="accent-color:#FFB020;">
-          Shuffle question order
-        </label>
-
-        <label style="font-size:0.8rem;color:#64748B;display:block;margin-bottom:4px;font-weight:600;">Confirmation Message</label>
-        <textarea name="confirmation_message" rows="2" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;font-family:inherit;box-sizing:border-box;">{{ form.confirmation_message }}</textarea>
-      </div>
-
-      <div style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #E2E8F0;padding-top:16px;">
+        <label>Message when closed <textarea name="closed_message" rows="2">{{ form.closed_message }}</textarea></label>
+      </fieldset>
+      <fieldset class="fe-set">
+        <legend>Presentation</legend>
+        <label class="fe-check"><input type="checkbox" name="show_progress_bar" {% if form.show_progress_bar %}checked{% endif %}> Show progress bar</label>
+        <label class="fe-check"><input type="checkbox" name="shuffle_questions" {% if form.shuffle_questions %}checked{% endif %}> Shuffle question order (within each section)</label>
+        <label>Confirmation message <textarea name="confirmation_message" rows="2">{{ form.confirmation_message }}</textarea></label>
+      </fieldset>
+      <p class="fe-form-error" id="settings-error" hidden></p>
+      <div class="fe-modal-foot">
         <button type="button" class="btn secondary small" onclick="closeSettingsModal()">Cancel</button>
-        <button type="submit" class="btn small">Save Settings</button>
+        <button type="submit" class="btn small">Save settings</button>
       </div>
     </form>
   </div>
 </div>
 
-<!-- ============================================================================== -->
-<!-- MODAL: THEME CUSTOMIZATION -->
-<!-- ============================================================================== -->
-<div id="theme-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.5);z-index:9999;align-items:center;justify-content:center;">
-  <div style="background:#FFFFFF;border-radius:16px;padding:28px;width:90%;max-width:500px;box-shadow:0 12px 36px rgba(20,33,61,0.2);">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
-      <h3 style="font-size:1.25rem;color:#14213D;margin:0;">Form Theme Options</h3>
-      <button type="button" onclick="closeThemeModal()" style="background:none;border:none;font-size:1.2rem;color:#94A3B8;cursor:pointer;">✕</button>
+<!-- THEME -->
+<div id="theme-modal" class="fe-modal" hidden role="dialog" aria-modal="true" aria-labelledby="theme-title">
+  <div class="fe-modal-box fe-modal-sm">
+    <div class="fe-modal-head">
+      <h2 id="theme-title">Theme</h2>
+      <button type="button" class="fe-x" onclick="closeThemeModal()" aria-label="Close theme">✕</button>
     </div>
-
-    <div style="margin-bottom:20px;">
-      <label style="font-size:0.82rem;color:#64748B;font-weight:700;display:block;margin-bottom:10px;">COLOR THEME</label>
-      <div style="display:grid;grid-template-columns:repeat(5, 1fr);gap:10px;">
-        <button type="button" class="theme-preset-btn" data-theme="classic_linen" onclick="applyTheme('classic_linen')" style="display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #E2E8F0;background:#F8FAFC;padding:10px 4px;border-radius:10px;cursor:pointer;">
-          <span style="width:24px;height:24px;border-radius:50%;background:#FFB020;display:inline-block;box-shadow:inset 0 0 0 2px #fff;"></span>
-          <span style="font-size:0.7rem;color:#14213D;font-weight:600;">Linen</span>
-        </button>
-        <button type="button" class="theme-preset-btn" data-theme="navy_professional" onclick="applyTheme('navy_professional')" style="display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #E2E8F0;background:#F8FAFC;padding:10px 4px;border-radius:10px;cursor:pointer;">
-          <span style="width:24px;height:24px;border-radius:50%;background:#14213D;display:inline-block;box-shadow:inset 0 0 0 2px #fff;"></span>
-          <span style="font-size:0.7rem;color:#14213D;font-weight:600;">Navy</span>
-        </button>
-        <button type="button" class="theme-preset-btn" data-theme="amber_minimal" onclick="applyTheme('amber_minimal')" style="display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #E2E8F0;background:#F8FAFC;padding:10px 4px;border-radius:10px;cursor:pointer;">
-          <span style="width:24px;height:24px;border-radius:50%;background:#F59E0B;display:inline-block;box-shadow:inset 0 0 0 2px #fff;"></span>
-          <span style="font-size:0.7rem;color:#14213D;font-weight:600;">Amber</span>
-        </button>
-        <button type="button" class="theme-preset-btn" data-theme="teal_modern" onclick="applyTheme('teal_modern')" style="display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #E2E8F0;background:#F8FAFC;padding:10px 4px;border-radius:10px;cursor:pointer;">
-          <span style="width:24px;height:24px;border-radius:50%;background:#0D9488;display:inline-block;box-shadow:inset 0 0 0 2px #fff;"></span>
-          <span style="font-size:0.7rem;color:#14213D;font-weight:600;">Teal</span>
-        </button>
-        <button type="button" class="theme-preset-btn" data-theme="purple_creative" onclick="applyTheme('purple_creative')" style="display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #E2E8F0;background:#F8FAFC;padding:10px 4px;border-radius:10px;cursor:pointer;">
-          <span style="width:24px;height:24px;border-radius:50%;background:#8B5CF6;display:inline-block;box-shadow:inset 0 0 0 2px #fff;"></span>
-          <span style="font-size:0.7rem;color:#14213D;font-weight:600;">Purple</span>
-        </button>
-      </div>
+    <p class="fe-label">Colour</p>
+    <div class="fe-swatches">
+      <button type="button" class="theme-preset-btn" data-theme="classic_linen" onclick="applyTheme('classic_linen')"><span style="background:#FFB020"></span>Linen</button>
+      <button type="button" class="theme-preset-btn" data-theme="navy_professional" onclick="applyTheme('navy_professional')"><span style="background:#14213D"></span>Navy</button>
+      <button type="button" class="theme-preset-btn" data-theme="amber_minimal" onclick="applyTheme('amber_minimal')"><span style="background:#F59E0B"></span>Amber</button>
+      <button type="button" class="theme-preset-btn" data-theme="teal_modern" onclick="applyTheme('teal_modern')"><span style="background:#0D9488"></span>Teal</button>
+      <button type="button" class="theme-preset-btn" data-theme="purple_creative" onclick="applyTheme('purple_creative')"><span style="background:#8B5CF6"></span>Purple</button>
     </div>
-
-    <div style="margin-bottom:24px;">
-      <label style="font-size:0.82rem;color:#64748B;font-weight:700;display:block;margin-bottom:8px;">FONT STYLE</label>
-      <select id="theme-font-select" onchange="applyFont(this.value)" style="width:100%;padding:10px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.9rem;">
-        <option value="sans" {% if form.font_family == 'sans' %}selected{% endif %}>Basic / Modern (Sans-Serif)</option>
-        <option value="serif" {% if form.font_family == 'serif' %}selected{% endif %}>Editorial (Georgia / Serif)</option>
-        <option value="mono" {% if form.font_family == 'mono' %}selected{% endif %}>Technical (Monospace)</option>
-      </select>
-    </div>
-
-    <div style="display:flex;justify-content:flex-end;">
-      <button type="button" class="btn small" onclick="closeThemeModal()">Done</button>
-    </div>
+    <label class="fe-label" for="theme-font-select">Font</label>
+    <select id="theme-font-select" onchange="applyFont(this.value)">
+      <option value="sans" {% if form.font_style == 'sans' %}selected{% endif %}>Modern (sans-serif)</option>
+      <option value="serif" {% if form.font_style == 'serif' %}selected{% endif %}>Editorial (serif)</option>
+      <option value="mono" {% if form.font_style == 'mono' %}selected{% endif %}>Technical (monospace)</option>
+    </select>
+    <div class="fe-modal-foot"><button type="button" class="btn small" onclick="closeThemeModal()">Done</button></div>
   </div>
 </div>
 
-<!-- ============================================================================== -->
-<!-- MODAL: PREVIEW (Desktop / Tablet / Mobile) -->
-<!-- ============================================================================== -->
-<div id="preview-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.7);z-index:9999;flex-direction:column;">
-  <!-- Preview Header Bar -->
-  <div style="background:#14213D;color:#FFFFFF;padding:12px 20px;display:flex;justify-content:space-between;align-items:center;width:100%;box-sizing:border-box;">
-    <div style="display:flex;align-items:center;gap:12px;">
-      <span style="font-size:1rem;font-weight:700;">👁️ Form Preview</span>
-      <span style="font-size:0.75rem;background:rgba(255,255,255,0.15);padding:2px 8px;border-radius:12px;">Interactive Mode</span>
+<!-- PREVIEW -->
+<div id="preview-modal" class="fe-modal fe-modal-full" hidden role="dialog" aria-modal="true" aria-label="Form preview">
+  <div class="fe-preview-bar">
+    <strong>Preview</strong>
+    <div class="fe-preview-sizes">
+      <button type="button" class="btn secondary small" id="prev-btn-desktop" onclick="setPreviewViewport('100%')">Desktop</button>
+      <button type="button" class="btn secondary small" id="prev-btn-tablet" onclick="setPreviewViewport('768px')">Tablet</button>
+      <button type="button" class="btn secondary small" id="prev-btn-mobile" onclick="setPreviewViewport('375px')">Phone</button>
+      <a id="preview-newtab-link" href="{% url 'public_form_view' form.share_code %}?preview=1" target="_blank" rel="noopener" class="btn secondary small">Open in new tab</a>
     </div>
-    
-    <!-- Viewport Switcher & New Tab Action -->
-    <div style="display:flex;align-items:center;gap:8px;">
-      <button type="button" onclick="setPreviewViewport('100%')" id="prev-btn-desktop" class="btn secondary small" style="color:#FFFFFF;border-color:rgba(255,255,255,0.3);background:rgba(255,255,255,0.15);">🖥️ Desktop</button>
-      <button type="button" onclick="setPreviewViewport('768px')" id="prev-btn-tablet" class="btn secondary small" style="color:#FFFFFF;border-color:rgba(255,255,255,0.3);background:transparent;">📱 Tablet</button>
-      <button type="button" onclick="setPreviewViewport('375px')" id="prev-btn-mobile" class="btn secondary small" style="color:#FFFFFF;border-color:rgba(255,255,255,0.3);background:transparent;">📲 Mobile</button>
-      <a id="preview-newtab-link" href="{% url 'public_form_view' form.share_code %}?preview=1" target="_blank" rel="noopener" class="btn secondary small" style="color:#FFB020;border-color:#FFB020;background:transparent;text-decoration:none;font-weight:700;" title="Open live preview in full browser tab">
-        ↗ Open in New Tab
-      </a>
-    </div>
-
-    <button type="button" onclick="closePreviewModal()" style="background:none;border:none;font-size:1.4rem;color:#FFFFFF;cursor:pointer;">✕</button>
+    <button type="button" class="fe-x" onclick="closePreviewModal()" aria-label="Close preview">✕</button>
   </div>
-
-  <!-- Preview Frame Container -->
-  <div style="flex:1;display:flex;justify-content:center;align-items:center;padding:16px;background:rgba(15,23,42,0.4);overflow:hidden;">
-    <iframe id="preview-iframe" src="" style="width:100%;height:100%;max-width:100%;border:none;border-radius:12px;background:#FFFFFF;box-shadow:0 16px 40px rgba(0,0,0,0.35);transition:max-width 0.25s ease;"></iframe>
-  </div>
+  <div class="fe-preview-stage"><iframe id="preview-iframe" title="Form preview" src="about:blank"></iframe></div>
 </div>
 
-<!-- ============================================================================== -->
-<!-- MODAL: PUBLISH & SHARE -->
-<!-- ============================================================================== -->
-<div id="share-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.5);z-index:9999;align-items:center;justify-content:center;">
-  <div style="background:#FFFFFF;border-radius:16px;padding:28px;width:90%;max-width:540px;box-shadow:0 12px 36px rgba(20,33,61,0.2);">
-    <!-- Modal Header -->
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
-      <div>
-        <h3 style="font-size:1.25rem;color:#14213D;margin:0;font-weight:800;">Publish & Share Form</h3>
-        <span style="font-size:0.8rem;color:#64748B;">Control public availability and distribute your form</span>
-      </div>
-      <button type="button" onclick="closeShareModal()" style="background:none;border:none;font-size:1.3rem;color:#94A3B8;cursor:pointer;">✕</button>
+<!-- PUBLISH & SHARE -->
+<div id="share-modal" class="fe-modal" hidden role="dialog" aria-modal="true" aria-labelledby="share-title">
+  <div class="fe-modal-box">
+    <div class="fe-modal-head">
+      <div><h2 id="share-title">Publish &amp; share</h2><p class="fe-muted">Control who can respond and send the form out.</p></div>
+      <button type="button" class="fe-x" onclick="closeShareModal()" aria-label="Close share">✕</button>
     </div>
-
-    <!-- PUBLICATION STATUS CARD -->
-    <div id="share-status-card" style="padding:14px 16px;border-radius:12px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;transition:all 0.2s ease;">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <span id="share-status-dot" style="width:12px;height:12px;border-radius:50%;display:inline-block;"></span>
-        <div>
-          <strong id="share-status-title" style="font-size:0.92rem;display:block;"></strong>
-          <span id="share-status-desc" style="font-size:0.78rem;"></span>
-        </div>
-      </div>
-      <button type="button" id="share-modal-publish-btn" onclick="togglePublishFromModal()" style="padding:8px 14px;border-radius:8px;font-size:0.82rem;font-weight:700;border:none;cursor:pointer;">
-      </button>
+    <div id="share-status-card" class="fe-status">
+      <span id="share-status-dot" class="fe-dot"></span>
+      <div><strong id="share-status-title"></strong><span id="share-status-desc"></span></div>
+      <button type="button" id="share-modal-publish-btn" class="btn small" onclick="togglePublishFromModal()"></button>
     </div>
-
-    <!-- TABS: Link / QR Code / Embed -->
-    <div style="display:flex;gap:4px;border-bottom:1px solid #E2E8F0;margin-bottom:16px;">
-      <button type="button" class="share-tab-btn active" id="tab-btn-link" onclick="switchShareTab('link')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid #FFB020;font-size:0.85rem;font-weight:700;color:#14213D;cursor:pointer;">Share link</button>
-      <button type="button" class="share-tab-btn" id="tab-btn-qr" onclick="switchShareTab('qr')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid transparent;font-size:0.85rem;font-weight:700;color:#64748B;cursor:pointer;">QR code</button>
-      <button type="button" class="share-tab-btn" id="tab-btn-embed" onclick="switchShareTab('embed')" style="padding:8px 14px;border:none;background:transparent;border-bottom:2px solid transparent;font-size:0.85rem;font-weight:700;color:#64748B;cursor:pointer;">&lt;&gt; Embed</button>
+    <div class="fe-subtabs" role="tablist">
+      <button type="button" class="share-tab-btn" id="tab-btn-link" onclick="switchShareTab('link')">Link</button>
+      <button type="button" class="share-tab-btn" id="tab-btn-qr" onclick="switchShareTab('qr')">QR code</button>
+      <button type="button" class="share-tab-btn" id="tab-btn-embed" onclick="switchShareTab('embed')">Embed</button>
     </div>
-
-    <!-- TAB 1: Link -->
     <div id="share-content-link" class="share-tab-content">
-      <label style="font-size:0.8rem;color:#64748B;font-weight:700;display:block;margin-bottom:6px;">PUBLIC RESPONDENT LINK</label>
-      <div style="display:flex;gap:8px;margin-bottom:14px;">
-        <input type="text" id="share-link-input" readonly value="{{ request.scheme }}://{{ request.get_host }}{% url 'public_form_view' form.share_code %}" style="flex:1;padding:9px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;background:#F8FAFC;color:#14213D;font-weight:600;">
-        <button type="button" class="btn small" id="copy-share-btn" onclick="copyShareUrl()" style="padding:0 16px;">Copy</button>
+      <label class="fe-label" for="share-link-input">Public link</label>
+      <div class="fe-copyrow">
+        <input type="text" id="share-link-input" readonly value="{{ public_url }}">
+        <button type="button" class="btn small" id="copy-share-btn" onclick="copyShareUrl()">Copy</button>
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-size:0.75rem;color:#64748B;">No login required for respondents unless configured in Settings.</span>
-        <a href="{% url 'public_form_view' form.share_code %}" target="_blank" rel="noopener" style="font-size:0.8rem;color:#FFB020;font-weight:700;text-decoration:none;">Open Live Link ↗</a>
-      </div>
+      <a class="fe-link" href="{% url 'public_form_view' form.share_code %}" target="_blank" rel="noopener">Open the live form</a>
     </div>
-
-    <!-- TAB 2: QR Code -->
-    <div id="share-content-qr" class="share-tab-content" style="display:none;text-align:center;padding:10px 0;">
-      <div style="background:#F8FAFC;padding:16px;border-radius:12px;display:inline-block;border:1px solid #E2E8F0;margin-bottom:12px;">
-        <img src="{% url 'form_qr_code' form.pk %}" alt="Form QR Code" style="width:160px;height:160px;display:block;margin:0 auto;">
-      </div>
-      <p style="font-size:0.82rem;color:#64748B;margin:0 0 12px;">Scan with any smartphone camera to open and fill this form.</p>
-      <a href="{% url 'form_qr_code' form.pk %}" download="form-{{ form.share_code }}-qr.svg" class="btn secondary small">📥 Download QR Code</a>
+    <div id="share-content-qr" class="share-tab-content fe-center" hidden>
+      <img class="fe-qr" src="{% url 'form_qr_code' form.pk %}" alt="QR code for the form link" width="180" height="180" loading="lazy">
+      <p class="fe-muted">Scan with a phone camera to open the form.</p>
+      <a href="{% url 'form_qr_code' form.pk %}?download=1" class="btn secondary small">Download QR code</a>
     </div>
-
-    <!-- TAB 3: Embed -->
-    <div id="share-content-embed" class="share-tab-content" style="display:none;">
-      <label style="font-size:0.8rem;color:#64748B;font-weight:700;display:block;margin-bottom:6px;">RESPONSIVE IFRAME EMBED CODE</label>
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <input type="text" id="share-embed-input" readonly value='<iframe src="{{ request.scheme }}://{{ request.get_host }}{% url 'public_form_view' form.share_code %}" width="100%" height="800" frameborder="0" style="border:none;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,0.06);">Loading…</iframe>' style="flex:1;padding:9px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.8rem;background:#F8FAFC;font-family:monospace;color:#14213D;">
+    <div id="share-content-embed" class="share-tab-content" hidden>
+      <label class="fe-label" for="share-embed-input">Embed code</label>
+      <div class="fe-copyrow">
+        <input type="text" id="share-embed-input" readonly value='<iframe src="{{ public_url }}" width="100%" height="800" style="border:0;">Loading…</iframe>'>
         <button type="button" class="btn secondary small" onclick="copyEmbedCode()">Copy</button>
       </div>
-      <span style="font-size:0.75rem;color:#64748B;">Paste this HTML code into your website, blog, or intranet portal.</span>
     </div>
-
-    <div style="display:flex;justify-content:flex-end;margin-top:20px;border-top:1px solid #F1F5F9;padding-top:14px;">
-      <button type="button" class="btn secondary small" onclick="closeShareModal()">Done</button>
-    </div>
+    <div class="fe-modal-foot"><button type="button" class="btn secondary small" onclick="closeShareModal()">Done</button></div>
   </div>
 </div>
 
-<!-- ============================================================================== -->
-<!-- MODAL: IMPORT QUESTIONS -->
-<!-- ============================================================================== -->
-<div id="import-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.5);z-index:9999;align-items:center;justify-content:center;">
-  <div style="background:#FFFFFF;border-radius:16px;padding:28px;width:90%;max-width:480px;box-shadow:0 12px 36px rgba(20,33,61,0.2);">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-      <h3 style="font-size:1.25rem;color:#14213D;margin:0;">Import Questions</h3>
-      <button type="button" onclick="closeImportModal()" style="background:none;border:none;font-size:1.2rem;color:#94A3B8;cursor:pointer;">✕</button>
+<!-- IMPORT -->
+<div id="import-modal" class="fe-modal" hidden role="dialog" aria-modal="true" aria-labelledby="import-title">
+  <div class="fe-modal-box fe-modal-sm">
+    <div class="fe-modal-head">
+      <h2 id="import-title">Import questions</h2>
+      <button type="button" class="fe-x" onclick="closeImportModal()" aria-label="Close import">✕</button>
     </div>
-
-    <p style="font-size:0.85rem;color:#64748B;margin-bottom:16px;">Select an existing form from your account to copy its questions into this form.</p>
-
     {% if other_forms %}
-      <div style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;margin-bottom:20px;">
+      <p class="fe-muted">Copies every question from the form you pick to the end of this form.</p>
+      <div class="fe-import-list">
         {% for oform in other_forms %}
-          <label style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid #E2E8F0;border-radius:8px;cursor:pointer;" onmouseover="this.style.background='#F8FAFC';" onmouseout="this.style.background='#FFFFFF';">
-            <input type="radio" name="source_form_id" value="{{ oform.pk }}" style="accent-color:#FFB020;">
-            <div>
-              <strong style="display:block;font-size:0.9rem;color:#14213D;">{{ oform.title }}</strong>
-              <span style="font-size:0.75rem;color:#64748B;">{{ oform.questions.count }} question{{ oform.questions.count|pluralize }}</span>
-            </div>
-          </label>
+          <label class="fe-import-item"><input type="radio" name="source_form_id" value="{{ oform.pk }}"><span><strong>{{ oform.title }}</strong><small>{{ oform.question_total }} question{{ oform.question_total|pluralize }}</small></span></label>
         {% endfor %}
       </div>
-      <div style="display:flex;justify-content:flex-end;gap:10px;">
+      <p class="fe-form-error" id="import-error" hidden></p>
+      <div class="fe-modal-foot">
         <button type="button" class="btn secondary small" onclick="closeImportModal()">Cancel</button>
-        <button type="button" class="btn small" onclick="submitImport()">Import</button>
+        <button type="button" class="btn small" id="import-submit-btn" onclick="submitImport()">Import</button>
       </div>
     {% else %}
-      <p style="font-size:0.9rem;color:#94A3B8;text-align:center;padding:20px 0;">No other forms available to import from.</p>
-      <div style="display:flex;justify-content:flex-end;">
-        <button type="button" class="btn secondary small" onclick="closeImportModal()">Close</button>
-      </div>
+      <p class="fe-muted">You have no other forms to import from yet.</p>
+      <div class="fe-modal-foot"><button type="button" class="btn secondary small" onclick="closeImportModal()">Close</button></div>
     {% endif %}
   </div>
 </div>
 
-<!-- ============================================================================== -->
-<!-- JAVASCRIPT DATA & ENGINE -->
-<!-- ============================================================================== -->
+{{ form_structure_json|json_script:"form-structure-data" }}
 <script>
-// Initial Form Data passed from Django view
-const FORM_DATA = {{ form_structure_json|safe }};
+let FORM_DATA = JSON.parse(document.getElementById('form-structure-data').textContent);
+const CSRF = '{{ csrf_token }}';
+const THEME_COLORS = { classic_linen: '#FFB020', navy_professional: '#14213D', amber_minimal: '#F59E0B', teal_modern: '#0D9488', purple_creative: '#8B5CF6' };
+const TYPES = [
+  ['multiple_choice', 'Multiple choice'], ['checkboxes', 'Checkboxes'], ['dropdown', 'Dropdown'],
+  ['short_answer', 'Short answer'], ['paragraph', 'Paragraph'], ['email', 'Email'], ['phone', 'Phone number'],
+  ['linear_scale', 'Linear scale'], ['mc_grid', 'Multiple choice grid'], ['checkbox_grid', 'Checkbox grid'],
+  ['date', 'Date'], ['time', 'Time'], ['file_upload', 'File upload']
+];
+const CHOICE = ['multiple_choice', 'checkboxes', 'dropdown'];
+const GRID = ['mc_grid', 'checkbox_grid'];
+const ID_MAP = {};
+let seq = 0;
+let active = null;          // {s, q} of the question being edited
+let saveTimer = null, saving = false, saveQueued = false, dirty = false;
 
-// Make sure at least one section exists in memory
-if (!FORM_DATA.sections || FORM_DATA.sections.length === 0) {
-  FORM_DATA.sections = [{
-    id: 'sec_new_1',
-    title: 'Section 1',
-    description: '',
-    order: 0,
-    questions: []
-  }];
+if (!FORM_DATA.sections || !FORM_DATA.sections.length) {
+  FORM_DATA.sections = [{ id: tid('sec_'), title: '', description: '', after_section_action: 'next', goto_section: null, questions: [] }];
 }
+FORM_DATA.sections.forEach(s => (s.questions || []).forEach(q => { if (q.question_type === 'multiple_choice_grid') q.question_type = 'mc_grid'; }));
 
-let autoSaveTimer = null;
+function tid(prefix) { return prefix + Date.now().toString(36) + '_' + (++seq); }
+function esc(str) {
+  return String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function real(id) { return (id != null && ID_MAP[String(id)] != null) ? ID_MAP[String(id)] : id; }
+function isTemp(id) { return typeof id === 'string' && !/^\d+$/.test(id); }
+function sec(sIdx) { return FORM_DATA.sections[sIdx]; }
+function qq(sIdx, qIdx) { return FORM_DATA.sections[sIdx].questions[qIdx]; }
 
-// Synchronize Topbar Title & Main Title
-const topbarTitleInput = document.getElementById('topbar-title-input');
-const formTitleInput = document.getElementById('form-title-input');
-topbarTitleInput.addEventListener('input', () => {
-  formTitleInput.value = topbarTitleInput.value;
-  FORM_DATA.title = topbarTitleInput.value;
-  triggerAutoSave();
-});
-formTitleInput.addEventListener('input', () => {
-  topbarTitleInput.value = formTitleInput.value;
-  FORM_DATA.title = formTitleInput.value;
-  triggerAutoSave();
-});
-
-document.getElementById('form-description-input').addEventListener('input', (e) => {
-  FORM_DATA.description = e.target.value;
-  triggerAutoSave();
-});
+/* ---------------- rendering ---------------- */
+const ICON = {
+  drag: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
+  up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3h3l1.5 4.5-2 1.3a12 12 0 0 0 6.1 6.1l1.3-2 4.5 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'
+};
 
 function renderFormStructure() {
   const container = document.getElementById('sections-container');
-  container.innerHTML = '';
+  const many = FORM_DATA.sections.length > 1;
+  container.innerHTML = FORM_DATA.sections.map((s, sIdx) => {
+    const head = many ? sectionHeadHtml(s, sIdx) : '';
+    const qs = (s.questions || []).map((q, qIdx) => questionCardHtml(sIdx, qIdx, q)).join('');
+    const empty = (s.questions || []).length ? '' : '<div class="fe-drop-empty" data-drop-section="' + sIdx + '">No questions in this section yet. Drag one here or use Add question.</div>';
+    const after = many ? sectionAfterHtml(s, sIdx) : '';
+    return '<section class="fe-section" data-s="' + sIdx + '">' + head + '<div class="fe-qlist" data-s="' + sIdx + '">' + qs + empty + '</div>' + after + '</section>';
+  }).join('');
+  if (active) {
+    const card = container.querySelector('.fe-q[data-s="' + active.s + '"][data-q="' + active.q + '"]');
+    if (card) card.classList.add('is-active');
+  }
+  placeAddbar();
+}
 
-  FORM_DATA.sections.forEach((sec, sIdx) => {
-    const secEl = document.createElement('div');
-    secEl.className = 'google-form-section-block';
-    secEl.style.marginBottom = '28px';
-
-    // Section Header (show if multiple sections)
-    if (FORM_DATA.sections.length > 1) {
-      secEl.innerHTML += `
-        <div style="background:#F1F5F9;border-left:4px solid #14213D;border-radius:8px;padding:14px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-          <div style="flex:1;min-width:220px;">
-            <span style="font-size:0.75rem;font-weight:700;color:#64748B;text-transform:uppercase;">Section ${sIdx + 1} of ${FORM_DATA.sections.length}</span>
-            <input type="text" value="${escapeHtml(sec.title)}" onchange="updateSectionTitle(${sIdx}, this.value)" style="display:block;font-size:1.15rem;font-weight:700;color:#14213D;background:transparent;border:none;border-bottom:1px dashed #CBD5E1;outline:none;width:100%;margin-top:4px;">
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            ${sIdx < FORM_DATA.sections.length - 1 ? `
-              <select onchange="updateSectionAction(${sIdx}, this.value)" title="After this section" style="font-size:0.78rem;padding:5px 8px;border:1px solid #CBD5E1;border-radius:6px;background:#FFFFFF;color:#14213D;font-weight:600;">
-                <option value="next" ${(sec.after_section_action || 'next') === 'next' ? 'selected' : ''}>After section: Continue to next</option>
-                <option value="submit" ${sec.after_section_action === 'submit' ? 'selected' : ''}>After section: Submit form</option>
-                ${FORM_DATA.sections.map((targetSec, tIdx) => tIdx !== sIdx ? `<option value="goto:${targetSec.id}" ${sec.after_section_action === 'goto' && String(sec.goto_section) === String(targetSec.id) ? 'selected' : ''}>After section: Go to Section ${tIdx + 1}</option>` : '').join('')}
-              </select>
-            ` : ''}
-            <button type="button" class="btn secondary small" onclick="deleteSection(${sIdx})" style="padding:4px 8px;font-size:0.75rem;color:#EF4444;">Delete Section</button>
-          </div>
-        </div>
-      `;
-    }
-
-    // Questions in this section
-    const qListEl = document.createElement('div');
-    qListEl.className = 'questions-list';
-
-    sec.questions.forEach((q, qIdx) => {
-      const qCard = document.createElement('div');
-      qCard.className = 'google-question-card';
-      qCard.style.cssText = 'background:#FFFFFF;border-radius:12px;padding:24px;border:1px solid #E2E8F0;box-shadow:0 2px 8px rgba(0,0,0,0.04);margin-bottom:16px;position:relative;transition:box-shadow 0.15s ease;';
-      qCard.onfocusin = () => qCard.style.boxShadow = '0 6px 20px rgba(20,33,61,0.09)';
-      qCard.onfocusout = () => qCard.style.boxShadow = '0 2px 8px rgba(0,0,0,0.04)';
-
-      qCard.innerHTML = buildQuestionCardHtml(sIdx, qIdx, q);
-      qListEl.appendChild(qCard);
-    });
-
-    secEl.appendChild(qListEl);
-    container.appendChild(secEl);
+// Desktop: the Add question / Add section bar follows the mouse pointer beside the question under it,
+// and falls back to the question being edited. Phones keep it docked at the bottom.
+let hover = null;            // { s, q } of the question under the pointer
+let pointer = null;          // last pointer position { x, y } inside the editor
+function cardAt(pos) {
+  const el = pos && document.elementFromPoint(pos.x, pos.y);
+  return el && el.closest ? el.closest('.fe-q') : null;
+}
+function placeAddbar() {
+  const bar = document.getElementById('floating-action-bar');
+  const layout = bar && bar.parentElement;
+  if (!bar || !layout) return;
+  const find = r => r && document.querySelector('.fe-q[data-s="' + r.s + '"][data-q="' + r.q + '"]');
+  if (hover && !find(hover)) hover = null;
+  const card = find(hover) || find(active);
+  if (window.innerWidth <= 900 || !card) { bar.classList.remove('is-following'); bar.style.transform = ''; return; }
+  bar.classList.add('is-following');
+  const lr = layout.getBoundingClientRect(), cr = card.getBoundingClientRect(), bh = bar.offsetHeight;
+  // Line the bar up with the pointer, kept inside the card and inside the window
+  let top = hover && pointer ? pointer.y - bh / 2 : cr.top;
+  top = Math.min(Math.max(top, cr.top), Math.max(cr.top, cr.bottom - bh));
+  top = Math.min(Math.max(top, 76), window.innerHeight - bh - 12);
+  top = Math.min(Math.max(top, cr.top), Math.max(cr.top, cr.bottom - bh));
+  const maxY = Math.max(0, layout.offsetHeight - bh);
+  bar.style.transform = 'translateY(' + Math.round(Math.min(Math.max(0, top - lr.top), maxY)) + 'px)';
+}
+let barFrame = 0;
+function queueAddbar() {
+  if (barFrame) return;
+  barFrame = requestAnimationFrame(() => { barFrame = 0; placeAddbar(); });
+}
+(function followPointer() {
+  const bar = document.getElementById('floating-action-bar');
+  const layout = bar && bar.parentElement;
+  if (!layout) return;
+  layout.addEventListener('mousemove', e => {
+    if (window.innerWidth <= 900) return;
+    if (bar.contains(e.target)) return;  // on the bar itself: stay put so it can be clicked
+    pointer = { x: e.clientX, y: e.clientY };
+    const card = e.target.closest('.fe-q');
+    if (card) hover = { s: +card.dataset.s, q: +card.dataset.q };
+    queueAddbar();
   });
-}
-
-function buildQuestionCardHtml(sIdx, qIdx, q) {
-  return `
-    <div class="question-card-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
-      <div class="question-title-wrap" style="flex:1;min-width:240px;">
-        <input type="text" value="${escapeHtml(q.title)}" placeholder="Question"
-               oninput="updateQuestionTitle(${sIdx}, ${qIdx}, this.value)"
-               style="font-size:1.1rem;font-weight:700;color:#14213D;width:100%;padding:8px 10px;border:none;border-bottom:1.5px solid #CBD5E1;background:#F8FAFC;border-radius:4px 4px 0 0;outline:none;"
-               onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='#CBD5E1';">
-      </div>
-
-      <!-- Question Type Selector -->
-      <div class="question-type-wrap" style="min-width:200px;">
-        <select onchange="updateQuestionType(${sIdx}, ${qIdx}, this.value)" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.85rem;background:#FFFFFF;color:#14213D;font-weight:700;">
-          <option value="multiple_choice" ${q.question_type==='multiple_choice'?'selected':''}>🔘 Multiple Choice (Radio)</option>
-          <option value="checkboxes" ${q.question_type==='checkboxes'?'selected':''}>☑️ Checkboxes (Multiple)</option>
-          <option value="short_answer" ${q.question_type==='short_answer'?'selected':''}>📝 Short Answer</option>
-          <option value="paragraph" ${q.question_type==='paragraph'?'selected':''}>📄 Paragraph</option>
-          <option value="dropdown" ${q.question_type==='dropdown'?'selected':''}>▾ Dropdown</option>
-          <option value="linear_scale" ${q.question_type==='linear_scale'?'selected':''}>📶 Linear Scale</option>
-          <option value="multiple_choice_grid" ${q.question_type==='multiple_choice_grid'?'selected':''}>⊞ Multiple Choice Grid</option>
-          <option value="checkbox_grid" ${q.question_type==='checkbox_grid'?'selected':''}>▦ Checkbox Grid</option>
-          <option value="date" ${q.question_type==='date'?'selected':''}>📅 Date</option>
-          <option value="time" ${q.question_type==='time'?'selected':''}>⏰ Time</option>
-          <option value="file_upload" ${q.question_type==='file_upload'?'selected':''}>📁 File Upload</option>
-        </select>
-      </div>
-    </div>
-
-    <!-- Question Type Specific Content -->
-    <div class="question-body-content" style="margin-bottom:20px;">
-      ${buildQuestionBodyHtml(sIdx, qIdx, q)}
-    </div>
-
-    <!-- Question Footer Toolbar -->
-    <div class="question-footer-toolbar" style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid #F1F5F9;padding-top:14px;flex-wrap:wrap;gap:10px;">
-      <!-- Quiz Points / Key -->
-      <div style="display:flex;align-items:center;gap:8px;">
-        ${FORM_DATA.is_quiz ? `
-          <button type="button" class="btn secondary small" onclick="toggleQuizAnswerKey(${sIdx}, ${qIdx})" style="font-size:0.78rem;padding:4px 10px;background:#FEF3C7;color:#92400E;border-color:#FDE68A;">
-            🔑 Answer Key (${q.quiz_points || 0} pts)
-          </button>
-        ` : ''}
-      </div>
-
-      <!-- Actions: Duplicate, Delete, Required Switch -->
-      <div class="question-footer-actions" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <button type="button" onclick="moveQuestion(${sIdx}, ${qIdx}, -1)" title="Move up" style="background:none;border:none;cursor:pointer;font-size:0.9rem;color:#64748B;" ${qIdx === 0 ? 'disabled' : ''}>▲</button>
-        <button type="button" onclick="moveQuestion(${sIdx}, ${qIdx}, 1)" title="Move down" style="background:none;border:none;cursor:pointer;font-size:0.9rem;color:#64748B;" ${qIdx === FORM_DATA.sections[sIdx].questions.length - 1 ? 'disabled' : ''}>▼</button>
-        <button type="button" onclick="duplicateQuestion(${sIdx}, ${qIdx})" title="Duplicate question" style="background:none;border:none;cursor:pointer;font-size:1rem;color:#64748B;">📑</button>
-        <button type="button" onclick="deleteQuestion(${sIdx}, ${qIdx})" title="Delete question" style="background:none;border:none;cursor:pointer;font-size:1rem;color:#EF4444;">🗑️</button>
-        <div style="width:1px;height:20px;background:#CBD5E1;margin:0 4px;"></div>
-        <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;color:#14213D;font-weight:600;cursor:pointer;">
-          <input type="checkbox" ${q.is_required ? 'checked' : ''} onchange="updateQuestionRequired(${sIdx}, ${qIdx}, this.checked)" style="accent-color:#FFB020;">
-          Required
-        </label>
-      </div>
-    </div>
-  `;
-}
-
-function buildQuestionBodyHtml(sIdx, qIdx, q) {
-  if (q.question_type === 'short_answer') {
-    return `<div style="padding:10px 0;border-bottom:1px dashed #CBD5E1;color:#94A3B8;font-size:0.9rem;max-width:320px;">Short answer text</div>`;
-  }
-  if (q.question_type === 'paragraph') {
-    return `<div style="padding:16px 0;border-bottom:1px dashed #CBD5E1;color:#94A3B8;font-size:0.9rem;">Long answer text</div>`;
-  }
-  if (q.question_type === 'date') {
-    return `<div style="display:flex;align-items:center;gap:8px;color:#94A3B8;font-size:0.9rem;padding:8px 0;">📅 Month, day, year</div>`;
-  }
-  if (q.question_type === 'time') {
-    return `<div style="display:flex;align-items:center;gap:8px;color:#94A3B8;font-size:0.9rem;padding:8px 0;">⏰ Time (hh:mm)</div>`;
-  }
-  if (q.question_type === 'file_upload') {
-    return `<div style="border:1.5px dashed #CBD5E1;border-radius:8px;padding:20px;text-align:center;color:#64748B;font-size:0.85rem;background:#F8FAFC;">
-      📁 Respondents can upload files (PDF, DOCX, PNG, JPG). Max 10MB.
-    </div>`;
-  }
-  if (q.question_type === 'linear_scale') {
-    return `
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-        <span style="font-size:0.85rem;color:#64748B;">Range:</span>
-        <select onchange="updateScaleRange(${sIdx}, ${qIdx}, 1, parseInt(this.value))" style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:0.85rem;">
-          <option value="5" ${q.scale_max === 5 ? 'selected' : ''}>1 to 5</option>
-          <option value="10" ${q.scale_max === 10 ? 'selected' : ''}>1 to 10</option>
-        </select>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        <input type="text" value="${escapeHtml(q.scale_min_label || '')}" placeholder="Label for 1 (e.g. Strongly Disagree)" onchange="updateScaleLabel(${sIdx}, ${qIdx}, 'min', this.value)" style="padding:8px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:0.85rem;">
-        <input type="text" value="${escapeHtml(q.scale_max_label || '')}" placeholder="Label for ${q.scale_max} (e.g. Strongly Agree)" onchange="updateScaleLabel(${sIdx}, ${qIdx}, 'max', this.value)" style="padding:8px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:0.85rem;">
-      </div>
-    `;
-  }
-  if (['multiple_choice', 'checkboxes', 'dropdown'].includes(q.question_type)) {
-    let optsHtml = '<div style="display:flex;flex-direction:column;gap:10px;">';
-
-    (q.options || []).forEach((opt, oIdx) => {
-      let indicatorHtml = '';
-      if (q.question_type === 'multiple_choice') {
-        indicatorHtml = `<input type="radio" disabled checked style="width:20px;height:20px;min-width:20px;accent-color:#FFB020;cursor:pointer;margin:0 4px 0 0;flex-shrink:0;" title="Radio Button Option">`;
-      } else if (q.question_type === 'checkboxes') {
-        indicatorHtml = `<input type="checkbox" disabled checked style="width:20px;height:20px;min-width:20px;accent-color:#FFB020;cursor:pointer;margin:0 4px 0 0;flex-shrink:0;" title="Checkbox Option">`;
-      } else {
-        indicatorHtml = `<span style="font-size:0.88rem;font-weight:700;color:#64748B;min-width:24px;text-align:center;">${oIdx + 1}.</span>`;
-      }
-
-      optsHtml += `
-        <div style="display:flex;align-items:center;gap:10px;">
-          ${indicatorHtml}
-          <input type="text" value="${escapeHtml(opt.text)}" placeholder="Option ${oIdx + 1}"
-                 oninput="updateOptionText(${sIdx}, ${qIdx}, ${oIdx}, this.value)"
-                 style="flex:1;padding:8px 12px;border:none;border-bottom:1.5px solid #E2E8F0;font-size:0.95rem;outline:none;background:transparent;transition:border-color .15s ease;"
-                 onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='#E2E8F0';">
-          ${FORM_DATA.sections.length > 1 && q.question_type === 'multiple_choice' ? `
-            <select onchange="updateOptionBranch(${sIdx}, ${qIdx}, ${oIdx}, this.value)" style="font-size:0.75rem;padding:4px 8px;border:1px solid #E2E8F0;border-radius:6px;background:#F8FAFC;">
-              <option value="">Continue to next section</option>
-              ${FORM_DATA.sections.map((s, secIndex) => `<option value="${s.id}" ${opt.go_to_section === s.id ? 'selected' : ''}>Go to Section ${secIndex + 1}</option>`).join('')}
-            </select>
-          ` : ''}
-          <button type="button" onclick="deleteOption(${sIdx}, ${qIdx}, ${oIdx})" style="background:none;border:none;color:#94A3B8;cursor:pointer;font-size:1.1rem;padding:4px;" title="Remove option">✕</button>
-        </div>
-      `;
-    });
-
-    let addIndicatorHtml = '';
-    if (q.question_type === 'multiple_choice') {
-      addIndicatorHtml = `<input type="radio" disabled style="width:20px;height:20px;opacity:0.35;flex-shrink:0;margin:0 4px 0 0;">`;
-    } else if (q.question_type === 'checkboxes') {
-      addIndicatorHtml = `<input type="checkbox" disabled style="width:20px;height:20px;opacity:0.35;flex-shrink:0;margin:0 4px 0 0;">`;
-    } else {
-      addIndicatorHtml = `<span style="font-size:0.88rem;color:#94A3B8;min-width:24px;text-align:center;">${(q.options || []).length + 1}.</span>`;
+  layout.addEventListener('mouseleave', () => { hover = null; pointer = null; queueAddbar(); });
+  window.addEventListener('scroll', () => {
+    if (pointer && !bar.matches(':hover')) {
+      const card = cardAt(pointer);
+      if (card) hover = { s: +card.dataset.s, q: +card.dataset.q };
     }
+    queueAddbar();
+  }, { passive: true });
+})();
+window.addEventListener('resize', queueAddbar);
 
-    optsHtml += `
-      <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
-        ${addIndicatorHtml}
-        <button type="button" onclick="addOption(${sIdx}, ${qIdx})" style="background:none;border:none;color:#FFB020;font-weight:750;font-size:0.9rem;cursor:pointer;padding:6px 0;">+ Add option</button>
-      </div>
-    </div>`;
-    return optsHtml;
+function sectionHeadHtml(s, sIdx) {
+  const n = FORM_DATA.sections.length;
+  const isLast = sIdx === n - 1;
+  return '<div class="fe-sec-head">' +
+    '<div class="fe-sec-top-row">' +
+      '<div class="fe-sec-tag">Section ' + (sIdx + 1) + ' of ' + n + '</div>' +
+      '<div class="fe-sec-tools">' +
+        '<button type="button" class="fe-icon-btn" data-act="sec-up" aria-label="Move section up"' + (sIdx === 0 ? ' disabled' : '') + '>' + ICON.up + '</button>' +
+        '<button type="button" class="fe-icon-btn" data-act="sec-down" aria-label="Move section down"' + (isLast ? ' disabled' : '') + '>' + ICON.down + '</button>' +
+        '<button type="button" class="fe-icon-btn is-danger" data-act="sec-del" aria-label="Delete section ' + (sIdx + 1) + '">' + ICON.trash + '</button>' +
+      '</div>' +
+    '</div>' +
+    '<input class="fe-sec-title" data-f="sec_title" value="' + esc(s.title) + '" placeholder="Section title" aria-label="Section ' + (sIdx + 1) + ' title">' +
+    '<input class="fe-sec-desc" data-f="sec_desc" value="' + esc(s.description) + '" placeholder="Description (optional)" aria-label="Section ' + (sIdx + 1) + ' description">' +
+    '</div>';
+}
+
+function sectionAfterHtml(s, sIdx) {
+  const n = FORM_DATA.sections.length;
+  const isLast = sIdx === n - 1;
+  const addBtn = '<button type="button" class="btn secondary small fe-sec-addq" data-act="sec-add-q">+ Add question</button>';
+  if (isLast) {
+    return '<div class="fe-sec-after is-last">' + addBtn + '</div>';
   }
-  if (['multiple_choice_grid', 'checkbox_grid'].includes(q.question_type)) {
-    return `
-      <div class="editor-grid-builder" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
-        <div>
-          <strong style="font-size:0.85rem;color:#64748B;display:block;margin-bottom:8px;">ROWS</strong>
-          ${(q.rows || []).map((r, rIdx) => `
-            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-              <span style="font-size:0.75rem;color:#94A3B8;">${rIdx + 1}.</span>
-              <input type="text" value="${escapeHtml(r.text)}" onchange="updateGridRow(${sIdx}, ${qIdx}, ${rIdx}, this.value)" style="flex:1;padding:5px 8px;border:1px solid #E2E8F0;border-radius:6px;font-size:0.82rem;">
-              <button type="button" onclick="deleteGridRow(${sIdx}, ${qIdx}, ${rIdx})" style="background:none;border:none;color:#94A3B8;cursor:pointer;">✕</button>
-            </div>
-          `).join('')}
-          <button type="button" onclick="addGridRow(${sIdx}, ${qIdx})" style="background:none;border:none;color:#FFB020;font-weight:700;font-size:0.8rem;cursor:pointer;margin-top:4px;">＋ Add row</button>
-        </div>
-        <div>
-          <strong style="font-size:0.85rem;color:#64748B;display:block;margin-bottom:8px;">COLUMNS</strong>
-          ${(q.columns || []).map((c, cIdx) => `
-            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-              <span style="font-size:0.75rem;color:#94A3B8;">${cIdx + 1}.</span>
-              <input type="text" value="${escapeHtml(c.text)}" onchange="updateGridColumn(${sIdx}, ${qIdx}, ${cIdx}, this.value)" style="flex:1;padding:5px 8px;border:1px solid #E2E8F0;border-radius:6px;font-size:0.82rem;">
-              <button type="button" onclick="deleteGridColumn(${sIdx}, ${qIdx}, ${cIdx})" style="background:none;border:none;color:#94A3B8;cursor:pointer;">✕</button>
-            </div>
-          `).join('')}
-          <button type="button" onclick="addGridColumn(${sIdx}, ${qIdx})" style="background:none;border:none;color:#FFB020;font-weight:700;font-size:0.8rem;cursor:pointer;margin-top:4px;">＋ Add column</button>
-        </div>
-      </div>
-    `;
+  const action = s.after_section_action || 'next';
+  let opts = '<option value="next"' + (action === 'next' ? ' selected' : '') + '>Continue to next section</option>';
+  FORM_DATA.sections.forEach((t, i) => {
+    if (i === sIdx) return;
+    const sel = action === 'goto' && String(real(s.goto_section)) === String(real(t.id)) ? ' selected' : '';
+    opts += '<option value="goto:' + esc(t.id) + '"' + sel + '>Go to section ' + (i + 1) + (t.title ? ' (' + esc(t.title) + ')' : '') + '</option>';
+  });
+  opts += '<option value="submit"' + (action === 'submit' ? ' selected' : '') + '>Submit form</option>';
+  return '<div class="fe-sec-after">' +
+    '<label class="fe-sec-after-label">After section ' + (sIdx + 1) + ' <select data-f="sec_action" aria-label="After section ' + (sIdx + 1) + '">' + opts + '</select></label>' +
+    addBtn +
+    '</div>';
+}
+
+function typeOptions(current) {
+  return TYPES.map(([v, l]) => '<option value="' + v + '"' + (v === current ? ' selected' : '') + '>' + l + '</option>').join('');
+}
+
+// Title words -> the question type they point to (checked top to bottom, first match wins).
+const DETECT = [
+  [/e-?mail|mail id/i, 'email'],
+  [/phone|mobile|whats ?app|contact (no|number)|ph\.? ?no|\bcell\b/i, 'phone'],
+  [/website|\burl\b|\blink\b|linkedin|github|portfolio/i, 'short_answer', 'url'],
+  [/\bdate\b|\bdob\b|d\.o\.b|birth ?day|date of birth/i, 'date'],
+  [/\btime ?slot|\btimings?\b|\bat what time\b|\b(start|end|arrival|departure|preferred|meeting|pickup|pick-up|reporting) time\b|^\s*time\b/i, 'time'],
+  [/upload|attach|resume|\bcv\b|\bphotos?\b|\bpicture\b|\bdocuments?\b|certificate|\bfiles?\b/i, 'file_upload'],
+  [/\brate\b|rating|scale of|on a scale|how likely|satisf(ied|action)/i, 'linear_scale'],
+  [/how many|number of|\bage\b|amount|\bcount\b|quantity|years of|\bbudget\b|\bsalary\b|\bc?gpa\b|percentage|\bmarks\b/i, 'short_answer', 'number'],
+  [/address|comment|feedback|describe|description|explain|suggestion|\bmessage\b|tell us|\bwhy\b|\bnotes?\b|remarks|about yourself|\bbio\b/i, 'paragraph'],
+  [/\bname\b|\broll\b|reg(istration)? ?(no|number)|\bcity\b|college|company|designation|department|organi[sz]ation|\bschool\b|university|\bcountry\b|occupation|job title|(employee|student) id/i, 'short_answer']
+];
+
+// What the title points to: { type, validation } or null.
+function detectType(q) {
+  const t = q.title || '';
+  for (const [re, type, validation] of DETECT) if (re.test(t)) return { type, validation: validation || '' };
+  return null;
+}
+function sameType(q, d) {
+  if (q.question_type !== d.type) return false;
+  return d.type !== 'short_answer' || (q.validation_type || '') === d.validation;
+}
+function typeLabel(d) {
+  if (d.validation === 'url') return 'Short answer (link)';
+  if (d.validation === 'number') return 'Short answer (number)';
+  return (TYPES.find(t => t[0] === d.type) || [d.type, d.type])[1];
+}
+function applyDetected(q, d) {
+  setType(q, d.type);
+  if (d.type === 'short_answer') q.validation_type = d.validation;
+  if (!CHOICE.includes(d.type)) q.has_other_option = false;
+}
+
+// A question nobody has really set up yet: type not picked by hand, options still "Option 1", no answer key or branches.
+function isPristine(q) {
+  if (q._typeManual) return false;
+  const untouched = (q.options || []).every(o => /^\s*(Option \d+)?\s*$/.test(o.text || '') && !o.is_correct && (o.go_to_section == null || o.go_to_section === ''));
+  if (q._autoType) return untouched;  // we switched it ourselves, so we may switch it again
+  if (!['multiple_choice', 'short_answer', 'checkboxes', 'dropdown'].includes(q.question_type)) return false;
+  if (q.question_type === 'short_answer' && q.validation_type) return false;
+  return untouched;
+}
+
+function suggestion(q) {
+  const d = detectType(q);
+  if (!d || sameType(q, d) || !['short_answer', 'paragraph'].includes(q.question_type)) return '';
+  const icon = d.type === 'email' ? ICON.mail : d.type === 'phone' ? ICON.phone : '';
+  return '<button type="button" class="fe-suggest" data-act="suggest" data-type="' + d.type + '" data-validation="' + d.validation + '">' + icon + ' Looks like a ' + esc(typeLabel(d)) + ' question. Use that type?</button>';
+}
+
+function questionCardHtml(sIdx, qIdx, q) {
+  const s = sec(sIdx);
+  const firstOverall = sIdx === 0 && qIdx === 0;
+  const lastOverall = sIdx === FORM_DATA.sections.length - 1 && qIdx === s.questions.length - 1;
+  const showKey = FORM_DATA.is_quiz && CHOICE.includes(q.question_type);
+  const moveSel = FORM_DATA.sections.length > 1 ? '<label class="fe-inline">Section <select data-f="move_section" aria-label="Move question to section">' +
+    FORM_DATA.sections.map((x, i) => '<option value="' + i + '"' + (i === sIdx ? ' selected' : '') + '>' + (i + 1) + '</option>').join('') + '</select></label>' : '';
+  return '<div class="fe-card fe-q' + (q._key ? ' is-key' : '') + '" data-s="' + sIdx + '" data-q="' + qIdx + '">' +
+    '<div class="fe-drag" title="Drag to reorder" aria-hidden="true">' + ICON.drag + '</div>' +
+    '<div class="fe-q-top">' +
+      '<input class="fe-q-title" data-f="title" value="' + esc(q.title) + '" placeholder="Question" aria-label="Question ' + (qIdx + 1) + ' text">' +
+      '<select class="fe-q-type" data-f="type" aria-label="Question type">' + typeOptions(q.question_type) + '</select>' +
+    '</div>' +
+    ((q.description || q._desc) ? '<input class="fe-q-desc" data-f="description" value="' + esc(q.description) + '" placeholder="Description" aria-label="Question description">' : '') +
+    suggestion(q) +
+    '<div class="fe-q-body">' + bodyHtml(q, sIdx) + '</div>' +
+    (q._key && showKey ? keyHtml(q) : '') +
+    (q._more ? moreHtml(q) : '') +
+    '<div class="fe-q-foot">' +
+      (showKey ? '<button type="button" class="fe-chip' + (q._key ? ' is-on' : '') + '" data-act="key">Answer key · ' + (q.quiz_points || 0) + ' pt</button>' : '') +
+      '<span class="fe-spacer"></span>' + moveSel +
+      '<button type="button" class="fe-icon-btn" data-act="up" aria-label="Move question up"' + (firstOverall ? ' disabled' : '') + '>' + ICON.up + '</button>' +
+      '<button type="button" class="fe-icon-btn" data-act="down" aria-label="Move question down"' + (lastOverall ? ' disabled' : '') + '>' + ICON.down + '</button>' +
+      '<button type="button" class="fe-icon-btn" data-act="dup" aria-label="Duplicate question">' + ICON.copy + '</button>' +
+      '<button type="button" class="fe-icon-btn is-danger" data-act="del" aria-label="Delete question">' + ICON.trash + '</button>' +
+      '<label class="fe-switch"><input type="checkbox" data-f="required"' + (q.is_required ? ' checked' : '') + '> Required</label>' +
+      '<button type="button" class="fe-chip' + (q._more ? ' is-on' : '') + '" data-act="more" aria-expanded="' + (q._more ? 'true' : 'false') + '">More</button>' +
+    '</div></div>';
+}
+
+function previewLine(text, icon) {
+  return '<div class="fe-preview-line">' + (icon || '') + '<span>' + text + '</span></div>';
+}
+
+function bodyHtml(q, sIdx) {
+  const t = q.question_type;
+  if (t === 'short_answer') {
+    const v = q.validation_type;
+    if (v === 'email') return previewLine('name@example.com (checked as an email)', ICON.mail);
+    if (v === 'phone') return previewLine('+91 98765 43210 (checked as a phone number)', ICON.phone);
+    if (v === 'number') return previewLine('Number');
+    if (v === 'url') return previewLine('https:// (checked as a link)');
+    return previewLine('Short answer text');
+  }
+  if (t === 'email') return previewLine('name@example.com: respondents get an email keyboard and the address is checked', ICON.mail);
+  if (t === 'phone') return previewLine('+91 98765 43210: respondents get a number pad and the number is checked', ICON.phone);
+  if (t === 'paragraph') return previewLine('Long answer text');
+  if (t === 'date') return previewLine('Day, month, year');
+  if (t === 'time') return previewLine('Time');
+  if (t === 'file_upload') return previewLine('Respondents upload a file (PDF, Word, PNG, JPG up to 10 MB)');
+  if (t === 'linear_scale') {
+    const min = q.scale_min === 0 ? 0 : 1, max = q.scale_max || 5;
+    let maxOpts = '';
+    for (let i = 2; i <= 10; i++) maxOpts += '<option value="' + i + '"' + (i === max ? ' selected' : '') + '>' + i + '</option>';
+    return '<div class="fe-scale">' +
+      '<select data-f="scale_min" aria-label="Scale start"><option value="0"' + (min === 0 ? ' selected' : '') + '>0</option><option value="1"' + (min === 1 ? ' selected' : '') + '>1</option></select>' +
+      '<span>to</span><select data-f="scale_max" aria-label="Scale end">' + maxOpts + '</select></div>' +
+      '<div class="fe-two">' +
+      '<input data-f="scale_min_label" value="' + esc(q.scale_min_label) + '" placeholder="Label for ' + min + ' (optional)" aria-label="Label for lowest value">' +
+      '<input data-f="scale_max_label" value="' + esc(q.scale_max_label) + '" placeholder="Label for ' + max + ' (optional)" aria-label="Label for highest value">' +
+      '</div>';
+  }
+  if (CHOICE.includes(t)) {
+    const many = canBranch(q) && usesBranching(q);
+    let html = '<div class="fe-opts">';
+    (q.options || []).forEach((o, oIdx) => {
+      const mark = t === 'multiple_choice' ? '<span class="fe-mark is-radio"></span>' : t === 'checkboxes' ? '<span class="fe-mark is-box"></span>' : '<span class="fe-mark is-num">' + (oIdx + 1) + '.</span>';
+      let branch = '';
+      if (many) {
+        branch = '<select class="fe-branch" data-f="branch" aria-label="After this answer">' +
+          '<option value="">Continue to next section</option>' +
+          FORM_DATA.sections.map((s, i) => i === sIdx ? '' : '<option value="' + esc(s.id) + '"' + (o.go_to_section != null && String(real(o.go_to_section)) === String(real(s.id)) ? ' selected' : '') + '>Go to section ' + (i + 1) + (s.title ? ' (' + esc(s.title) + ')' : '') + '</option>').join('') +
+          '</select>';
+      }
+      html += '<div class="fe-opt" data-o="' + oIdx + '">' + mark +
+        '<input data-f="opt" value="' + esc(o.text) + '" placeholder="Option ' + (oIdx + 1) + '" aria-label="Option ' + (oIdx + 1) + '">' +
+        branch +
+        ((q.options || []).length > 1 ? '<button type="button" class="fe-icon-btn" data-act="del-opt" aria-label="Remove option ' + (oIdx + 1) + '">✕</button>' : '') +
+        '</div>';
+    });
+    if (q.has_other_option) {
+      html += '<div class="fe-opt is-other"><span class="fe-mark ' + (t === 'checkboxes' ? 'is-box' : 'is-radio') + '"></span><span class="fe-other-label">Other…</span><button type="button" class="fe-icon-btn" data-act="del-other" aria-label="Remove Other option">✕</button></div>';
+    }
+    html += '<div class="fe-opt-add"><button type="button" class="fe-link" data-act="add-opt">Add option</button>' +
+      (q.has_other_option ? '' : '<span class="fe-muted">or</span><button type="button" class="fe-link" data-act="add-other">add "Other"</button>') + '</div></div>';
+    return html;
+  }
+  if (GRID.includes(t)) {
+    const list = (items, kind) => (items || []).map((r, i) =>
+      '<div class="fe-opt" data-' + kind + '="' + i + '"><span class="fe-mark is-num">' + (i + 1) + '.</span><input data-f="' + kind + '" value="' + esc(r.text) + '" aria-label="' + (kind === 'row' ? 'Row ' : 'Column ') + (i + 1) + '">' +
+      ((items || []).length > 1 ? '<button type="button" class="fe-icon-btn" data-act="del-' + kind + '" aria-label="Remove ' + kind + ' ' + (i + 1) + '">✕</button>' : '') + '</div>').join('');
+    return '<div class="fe-two fe-grid-edit"><div><p class="fe-label">Rows</p>' + list(q.rows, 'row') + '<button type="button" class="fe-link" data-act="add-row">Add row</button></div>' +
+      '<div><p class="fe-label">Columns</p>' + list(q.columns, 'col') + '<button type="button" class="fe-link" data-act="add-col">Add column</button></div></div>';
   }
   return '';
 }
 
-// Helpers for Data Manipulation
-function updateQuestionTitle(sIdx, qIdx, val) {
-  FORM_DATA.sections[sIdx].questions[qIdx].title = val;
-  triggerAutoSave();
+function canBranch(q) { return FORM_DATA.sections.length > 1 && (q.question_type === 'multiple_choice' || q.question_type === 'dropdown'); }
+function usesBranching(q) { return !!q._branch || (q.options || []).some(o => o.go_to_section != null && o.go_to_section !== ''); }
+
+function keyHtml(q) {
+  const multi = q.question_type === 'checkboxes';
+  return '<div class="fe-key"><p class="fe-label">Answer key: tick the correct ' + (multi ? 'answers' : 'answer') + '</p>' +
+    (q.options || []).map((o, oIdx) => '<label class="fe-check" data-o="' + oIdx + '"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="key_' + esc(q.id) + '" data-f="correct"' + (o.is_correct ? ' checked' : '') + '> ' + esc(o.text || ('Option ' + (oIdx + 1))) + '</label>').join('') +
+    '<label class="fe-inline">Points <input type="number" min="0" max="1000" data-f="points" value="' + (q.quiz_points || 0) + '"></label>' +
+    '<button type="button" class="btn small" data-act="key">Done</button></div>';
 }
-function updateQuestionType(sIdx, qIdx, type) {
-  const q = FORM_DATA.sections[sIdx].questions[qIdx];
-  q.question_type = type;
-  if (['multiple_choice', 'checkboxes', 'dropdown'].includes(type) && (!q.options || q.options.length === 0)) {
-    q.options = [{ id: 'opt_new_1', text: 'Option 1', is_correct: false, order: 0 }];
+
+function moreHtml(q) {
+  const t = q.question_type;
+  let html = '<div class="fe-more">';
+  html += '<label class="fe-check"><input type="checkbox" data-f="show_desc"' + ((q.description || q._desc) ? ' checked' : '') + '> Description</label>';
+  if (CHOICE.includes(t)) html += '<label class="fe-check"><input type="checkbox" data-f="shuffle_options"' + (q.shuffle_options ? ' checked' : '') + '> Shuffle option order</label>';
+  if (canBranch(q)) html += '<label class="fe-check"><input type="checkbox" data-f="branching"' + (usesBranching(q) ? ' checked' : '') + '> Go to section based on answer</label>';
+  if (t === 'short_answer') {
+    html += '<label class="fe-inline">Response validation <select data-f="validation_type">' +
+      [['', 'None'], ['number', 'Number'], ['email', 'Email'], ['phone', 'Phone number'], ['url', 'Link (URL)']].map(([v, l]) => '<option value="' + v + '"' + ((q.validation_type || '') === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>';
   }
-  if (['multiple_choice_grid', 'checkbox_grid'].includes(type)) {
-    if (!q.rows || q.rows.length === 0) q.rows = [{ id: 'r1', text: 'Row 1', order: 0 }];
-    if (!q.columns || q.columns.length === 0) q.columns = [{ id: 'c1', text: 'Column 1', order: 0 }];
+  if (t === 'short_answer' || t === 'paragraph') {
+    html += '<label class="fe-inline">Min characters <input type="number" min="0" data-f="min_length" value="' + (q.min_length || '') + '"></label>' +
+      '<label class="fe-inline">Max characters <input type="number" min="0" data-f="max_length" value="' + (q.max_length || '') + '"></label>';
   }
-  renderFormStructure();
-  triggerAutoSave();
+  if (t === 'checkboxes') {
+    html += '<label class="fe-inline">Select at least <input type="number" min="0" data-f="min_selections" value="' + (q.min_selections || '') + '"></label>' +
+      '<label class="fe-inline">Select at most <input type="number" min="0" data-f="max_selections" value="' + (q.max_selections || '') + '"></label>';
+  }
+  return html + '</div>';
 }
-function updateQuestionRequired(sIdx, qIdx, req) {
-  FORM_DATA.sections[sIdx].questions[qIdx].is_required = req;
-  triggerAutoSave();
+
+/* ---------------- edits ---------------- */
+function changed(rerender) {
+  if (rerender) renderFormStructure();
+  scheduleSave();
 }
-function addOption(sIdx, qIdx) {
-  const q = FORM_DATA.sections[sIdx].questions[qIdx];
-  if (!q.options) q.options = [];
-  q.options.push({ id: 'opt_' + Date.now(), text: `Option ${q.options.length + 1}`, is_correct: false, order: q.options.length });
-  renderFormStructure();
-  triggerAutoSave();
+
+function newQuestion() {
+  return {
+    id: tid('q_'), title: 'Untitled Question', description: '', question_type: 'multiple_choice', is_required: false,
+    options: [{ id: tid('opt_'), text: 'Option 1', is_correct: false }], rows: [], columns: [],
+    quiz_points: FORM_DATA.is_quiz ? 1 : 0, scale_min: 1, scale_max: 5
+  };
 }
-function updateOptionText(sIdx, qIdx, oIdx, val) {
-  FORM_DATA.sections[sIdx].questions[qIdx].options[oIdx].text = val;
-  triggerAutoSave();
-}
-function updateOptionBranch(sIdx, qIdx, oIdx, secId) {
-  FORM_DATA.sections[sIdx].questions[qIdx].options[oIdx].go_to_section = secId || null;
-  triggerAutoSave();
-}
-function deleteOption(sIdx, qIdx, oIdx) {
-  FORM_DATA.sections[sIdx].questions[qIdx].options.splice(oIdx, 1);
-  renderFormStructure();
-  triggerAutoSave();
-}
-function updateScaleRange(sIdx, qIdx, min, max) {
-  const q = FORM_DATA.sections[sIdx].questions[qIdx];
-  q.scale_min = min;
-  q.scale_max = max;
-  renderFormStructure();
-  triggerAutoSave();
-}
-function updateScaleLabel(sIdx, qIdx, kind, val) {
-  const q = FORM_DATA.sections[sIdx].questions[qIdx];
-  if (kind === 'min') q.scale_min_label = val;
-  else q.scale_max_label = val;
-  triggerAutoSave();
-}
-function addGridRow(sIdx, qIdx) {
-  const q = FORM_DATA.sections[sIdx].questions[qIdx];
-  if (!q.rows) q.rows = [];
-  q.rows.push({ id: 'r_' + Date.now(), text: `Row ${q.rows.length + 1}`, order: q.rows.length });
-  renderFormStructure();
-  triggerAutoSave();
-}
-function updateGridRow(sIdx, qIdx, rIdx, val) {
-  FORM_DATA.sections[sIdx].questions[qIdx].rows[rIdx].text = val;
-  triggerAutoSave();
-}
-function deleteGridRow(sIdx, qIdx, rIdx) {
-  FORM_DATA.sections[sIdx].questions[qIdx].rows.splice(rIdx, 1);
-  renderFormStructure();
-  triggerAutoSave();
-}
-function addGridColumn(sIdx, qIdx) {
-  const q = FORM_DATA.sections[sIdx].questions[qIdx];
-  if (!q.columns) q.columns = [];
-  q.columns.push({ id: 'c_' + Date.now(), text: `Column ${q.columns.length + 1}`, order: q.columns.length });
-  renderFormStructure();
-  triggerAutoSave();
-}
-function updateGridColumn(sIdx, qIdx, cIdx, val) {
-  FORM_DATA.sections[sIdx].questions[qIdx].columns[cIdx].text = val;
-  triggerAutoSave();
-}
-function deleteGridColumn(sIdx, qIdx, cIdx) {
-  FORM_DATA.sections[sIdx].questions[qIdx].columns.splice(cIdx, 1);
-  renderFormStructure();
-  triggerAutoSave();
-}
+
 function addNewQuestion() {
-  const sIdx = FORM_DATA.sections.length - 1;
-  FORM_DATA.sections[sIdx].questions.push({
-    id: 'q_' + Date.now(),
-    title: 'Untitled Question',
-    question_type: 'multiple_choice',
-    is_required: false,
-    order: FORM_DATA.sections[sIdx].questions.length,
-    options: [
-      { id: 'opt_' + Date.now() + '_1', text: 'Option 1', is_correct: false, order: 0 }
-    ],
-    quiz_points: 1
-  });
-  renderFormStructure();
-  triggerAutoSave();
+  let sIdx = FORM_DATA.sections.length - 1, qIdx = sec(sIdx).questions.length;
+  const ref = hover || active;  // the question the bar sits beside
+  if (ref && sec(ref.s) && sec(ref.s).questions[ref.q]) { sIdx = ref.s; qIdx = ref.q + 1; }
+  hover = null; pointer = null;  // stay with the new question until the mouse moves again
+  sec(sIdx).questions.splice(qIdx, 0, newQuestion());
+  active = { s: sIdx, q: qIdx };
+  changed(true);
+  focusCard(sIdx, qIdx, '[data-f="title"]', true);
 }
-function duplicateQuestion(sIdx, qIdx) {
-  const orig = FORM_DATA.sections[sIdx].questions[qIdx];
-  const copy = JSON.parse(JSON.stringify(orig));
-  copy.id = 'q_' + Date.now();
-  copy.title += ' (Copy)';
-  FORM_DATA.sections[sIdx].questions.splice(qIdx + 1, 0, copy);
-  renderFormStructure();
-  triggerAutoSave();
-}
-function deleteQuestion(sIdx, qIdx) {
-  FORM_DATA.sections[sIdx].questions.splice(qIdx, 1);
-  renderFormStructure();
-  triggerAutoSave();
-}
-function moveQuestion(sIdx, qIdx, delta) {
-  const list = FORM_DATA.sections[sIdx].questions;
-  const target = qIdx + delta;
-  if (target < 0 || target >= list.length) return;
-  const temp = list[qIdx];
-  list[qIdx] = list[target];
-  list[target] = temp;
-  renderFormStructure();
-  triggerAutoSave();
-}
+
 function addNewSection() {
-  FORM_DATA.sections.push({
-    id: 'sec_' + Date.now(),
-    title: `Section ${FORM_DATA.sections.length + 1}`,
-    description: '',
-    order: FORM_DATA.sections.length,
-    after_section_action: 'next',
-    goto_section: null,
-    questions: []
-  });
-  renderFormStructure();
-  triggerAutoSave();
+  FORM_DATA.sections.push({ id: tid('sec_'), title: 'Section ' + (FORM_DATA.sections.length + 1), description: '', after_section_action: 'next', goto_section: null, questions: [] });
+  changed(true);
+  const all = document.querySelectorAll('.fe-section');
+  all[all.length - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+
+function focusCard(sIdx, qIdx, sel, selectText) {
+  const card = document.querySelector('.fe-q[data-s="' + sIdx + '"][data-q="' + qIdx + '"]');
+  if (!card) return;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const el = sel ? card.querySelector(sel) : null;
+  if (el) { el.focus({ preventScroll: true }); if (selectText && el.select) el.select(); }
+}
+
+function moveQuestionTo(from, toS, toQ) {
+  const [q] = sec(from.s).questions.splice(from.q, 1);
+  if (from.s === toS && from.q < toQ) toQ -= 1;
+  sec(toS).questions.splice(toQ, 0, q);
+  active = { s: toS, q: toQ };
+  changed(true);
+}
+
+function moveQuestion(sIdx, qIdx, delta) {
+  const list = sec(sIdx).questions;
+  if (delta < 0) {
+    if (qIdx > 0) moveQuestionTo({ s: sIdx, q: qIdx }, sIdx, qIdx - 1);
+    else if (sIdx > 0) moveQuestionTo({ s: sIdx, q: qIdx }, sIdx - 1, sec(sIdx - 1).questions.length);
+  } else {
+    if (qIdx < list.length - 1) moveQuestionTo({ s: sIdx, q: qIdx }, sIdx, qIdx + 2);
+    else if (sIdx < FORM_DATA.sections.length - 1) moveQuestionTo({ s: sIdx, q: qIdx }, sIdx + 1, 0);
+  }
+  focusCard(active.s, active.q, '[data-act="' + (delta < 0 ? 'up' : 'down') + '"]');
+}
+
+function deleteQuestion(sIdx, qIdx) {
+  const q = qq(sIdx, qIdx);
+  if (!isTemp(real(q.id)) && !confirm('Delete "' + (q.title || 'this question') + '"? Answers already collected for it will be deleted too.')) return;
+  sec(sIdx).questions.splice(qIdx, 1);
+  active = null;
+  changed(true);
+  showToast('Question deleted. Press Undo to bring it back.');
+}
+
 function deleteSection(sIdx) {
   if (FORM_DATA.sections.length <= 1) return;
+  const s = sec(sIdx);
+  const n = s.questions.length;
+  const where = sIdx > 0 ? 'the section above' : 'the next section';
+  if (!confirm('Delete section ' + (sIdx + 1) + '?' + (n ? ' Its ' + n + ' question' + (n === 1 ? '' : 's') + ' will move to ' + where + '.' : ''))) return;
+  if (sIdx > 0) sec(sIdx - 1).questions.push(...s.questions);
+  else sec(1).questions.unshift(...s.questions);
+  const goneId = String(real(s.id));
   FORM_DATA.sections.splice(sIdx, 1);
-  renderFormStructure();
-  triggerAutoSave();
+  FORM_DATA.sections.forEach(x => {
+    if (x.after_section_action === 'goto' && String(real(x.goto_section)) === goneId) { x.after_section_action = 'next'; x.goto_section = null; }
+    x.questions.forEach(q => (q.options || []).forEach(o => { if (String(real(o.go_to_section)) === goneId) o.go_to_section = null; }));
+  });
+  active = null;
+  changed(true);
 }
-function updateSectionTitle(sIdx, val) {
-  FORM_DATA.sections[sIdx].title = val;
-  triggerAutoSave();
+
+function moveSection(sIdx, delta) {
+  const t = sIdx + delta;
+  if (t < 0 || t >= FORM_DATA.sections.length) return;
+  const list = FORM_DATA.sections;
+  [list[sIdx], list[t]] = [list[t], list[sIdx]];
+  active = null;
+  changed(true);
 }
-function updateSectionAction(sIdx, val) {
-  const sec = FORM_DATA.sections[sIdx];
-  if (val && val.startsWith('goto:')) {
-    sec.after_section_action = 'goto';
-    const rawTarget = val.slice(5);
-    sec.goto_section = /^\d+$/.test(rawTarget) ? parseInt(rawTarget, 10) : rawTarget;
-  } else {
-    sec.after_section_action = val || 'next';
-    sec.goto_section = null;
+
+function setType(q, type) {
+  q.question_type = type;
+  if (CHOICE.includes(type) && !(q.options || []).length) q.options = [{ id: tid('opt_'), text: 'Option 1', is_correct: false }];
+  if (GRID.includes(type)) {
+    if (!(q.rows || []).length) q.rows = [{ id: tid('r_'), text: 'Row 1' }];
+    if (!(q.columns || []).length) q.columns = [{ id: tid('c_'), text: 'Column 1' }];
   }
-  triggerAutoSave();
+  if (type === 'linear_scale') { q.scale_min = q.scale_min === 0 ? 0 : 1; q.scale_max = q.scale_max || 5; }
+  if (type !== 'short_answer') q.validation_type = '';
+  if (!CHOICE.includes(type)) q._key = false;
 }
 
-// AutoSave Implementation
-function triggerAutoSave() {
-  const badge = document.getElementById('save-status-badge');
-  badge.textContent = 'Saving…';
-  if (typeof recordHistory === 'function') recordHistory();
+const container = document.getElementById('sections-container');
 
-  clearTimeout(autoSaveTimer);
-  autoSaveTimer = setTimeout(() => {
-    executeAutoSave();
-  }, 600);
+container.addEventListener('focusin', e => {
+  const card = e.target.closest('.fe-q');
+  if (!card) return;
+  const s = +card.dataset.s, q = +card.dataset.q;
+  if (!active || active.s !== s || active.q !== q) {
+    container.querySelectorAll('.fe-q.is-active').forEach(c => c.classList.remove('is-active'));
+    card.classList.add('is-active');
+    active = { s, q };
+    placeAddbar();
+  }
+});
+container.addEventListener('click', e => {
+  const card = e.target.closest('.fe-q');
+  if (card && !card.contains(document.activeElement)) {
+    active = { s: +card.dataset.s, q: +card.dataset.q };
+    container.querySelectorAll('.fe-q.is-active').forEach(c => c.classList.remove('is-active'));
+    card.classList.add('is-active');
+    placeAddbar();
+  }
+});
+
+container.addEventListener('input', e => {
+  const f = e.target.dataset.f;
+  if (!f) return;
+  const card = e.target.closest('.fe-q');
+  const secEl = e.target.closest('.fe-section');
+  const v = e.target.value;
+  if (f === 'sec_title') { sec(+secEl.dataset.s).title = v; return changed(false); }
+  if (f === 'sec_desc') { sec(+secEl.dataset.s).description = v; return changed(false); }
+  if (!card) return;
+  const q = qq(+card.dataset.s, +card.dataset.q);
+  if (f === 'title') {
+    q.title = v;
+    const d = detectType(q);
+    let target = null;
+    if (d && !sameType(q, d) && isPristine(q)) target = d;
+    else if (!d && q._autoType && !q._typeManual && isPristine(q)) target = q._autoFrom;  // title no longer matches: undo our switch
+    if (target) {
+      // Fresh question titled "Email id" / "Date of birth" / "Upload resume": switch the type like Google Forms does
+      const sIdx = +card.dataset.s, qIdx = +card.dataset.q;
+      const caret = e.target.selectionStart;
+      if (d) {
+        if (!q._autoType) q._autoFrom = { type: q.question_type, validation: q.validation_type || '', other: !!q.has_other_option };
+        applyDetected(q, d);
+        q._autoType = true;
+      } else {
+        applyDetected(q, target);
+        q.has_other_option = target.other;
+        q._autoType = false;
+      }
+      changed(true);
+      const input = document.querySelector('.fe-q[data-s="' + sIdx + '"][data-q="' + qIdx + '"] [data-f="title"]');
+      if (input) { input.focus({ preventScroll: true }); input.setSelectionRange(caret, caret); }
+      if (d) showToast('Changed to ' + typeLabel(d) + '. Pick another type in the menu if you meant something else.');
+      return;
+    }
+    const before = card.querySelector('.fe-suggest') ? card.querySelector('.fe-suggest').outerHTML : '';
+    if (before.replace(/\s+/g, '') !== suggestion(q).replace(/\s+/g, '')) {
+      const old = card.querySelector('.fe-suggest');
+      if (old) old.remove();
+      const html = suggestion(q);
+      if (html) card.querySelector('.fe-q-body').insertAdjacentHTML('beforebegin', html);
+    }
+    return changed(false);
+  }
+  if (f === 'description') { q.description = v; return changed(false); }
+  if (f === 'opt') { const o = q.options[+e.target.closest('[data-o]').dataset.o]; o.text = v; return changed(false); }
+  if (f === 'row') { q.rows[+e.target.closest('[data-row]').dataset.row].text = v; return changed(false); }
+  if (f === 'col') { q.columns[+e.target.closest('[data-col]').dataset.col].text = v; return changed(false); }
+  if (f === 'scale_min_label' || f === 'scale_max_label') { q[f] = v; return changed(false); }
+  if (f === 'points') { q.quiz_points = Math.max(0, parseInt(v || '0', 10) || 0); return changed(false); }
+  if (['min_length', 'max_length', 'min_selections', 'max_selections'].includes(f)) { q[f] = v === '' ? null : Math.max(0, parseInt(v, 10) || 0); return changed(false); }
+});
+
+container.addEventListener('change', e => {
+  const f = e.target.dataset.f;
+  if (!f) return;
+  const card = e.target.closest('.fe-q');
+  const secEl = e.target.closest('.fe-section');
+  if (f === 'sec_action') {
+    const s = sec(+secEl.dataset.s), v = e.target.value;
+    if (v.startsWith('goto:')) { s.after_section_action = 'goto'; s.goto_section = v.slice(5); }
+    else { s.after_section_action = v; s.goto_section = null; }
+    return changed(false);
+  }
+  if (!card) return;
+  const sIdx = +card.dataset.s, qIdx = +card.dataset.q, q = qq(sIdx, qIdx);
+  if (f === 'type') { q._typeManual = true; setType(q, e.target.value); changed(true); return focusCard(sIdx, qIdx, '[data-f="type"]'); }
+  if (f === 'required') { q.is_required = e.target.checked; return changed(false); }
+  if (f === 'branch') { q.options[+e.target.closest('[data-o]').dataset.o].go_to_section = e.target.value || null; return changed(false); }
+  if (f === 'scale_min' || f === 'scale_max') { q[f] = parseInt(e.target.value, 10); return changed(true); }
+  if (f === 'validation_type') { q.validation_type = e.target.value; changed(true); return focusCard(sIdx, qIdx, '[data-f="validation_type"]'); }
+  if (f === 'shuffle_options') { q.shuffle_options = e.target.checked; return changed(false); }
+  if (f === 'branching') {
+    q._branch = e.target.checked;
+    if (!q._branch) (q.options || []).forEach(o => { o.go_to_section = null; });
+    changed(true);
+    return focusCard(sIdx, qIdx, '[data-f="branching"]');
+  }
+  if (f === 'show_desc') { q._desc = e.target.checked; if (!q._desc) q.description = ''; changed(true); return focusCard(sIdx, qIdx, q._desc ? '[data-f="description"]' : null); }
+  if (f === 'correct') {
+    const oIdx = +e.target.closest('[data-o]').dataset.o;
+    if (q.question_type === 'checkboxes') q.options[oIdx].is_correct = e.target.checked;
+    else q.options.forEach((o, i) => { o.is_correct = i === oIdx; });
+    return changed(false);
+  }
+  if (f === 'move_section') {
+    const to = parseInt(e.target.value, 10);
+    if (to !== sIdx) { moveQuestionTo({ s: sIdx, q: qIdx }, to, sec(to).questions.length); focusCard(active.s, active.q); }
+  }
+});
+
+container.addEventListener('click', e => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const act = btn.dataset.act;
+  const secEl = btn.closest('.fe-section');
+  if (act === 'sec-up') return moveSection(+secEl.dataset.s, -1);
+  if (act === 'sec-down') return moveSection(+secEl.dataset.s, 1);
+  if (act === 'sec-del') return deleteSection(+secEl.dataset.s);
+  if (act === 'sec-add-q') {
+    const targetSecIdx = +secEl.dataset.s;
+    const list = sec(targetSecIdx).questions;
+    list.push(newQuestion());
+    const newQIdx = list.length - 1;
+    active = { s: targetSecIdx, q: newQIdx };
+    changed(true);
+    return focusCard(targetSecIdx, newQIdx, '[data-f="title"]', true);
+  }
+  const card = btn.closest('.fe-q');
+  if (!card) return;
+  const sIdx = +card.dataset.s, qIdx = +card.dataset.q, q = qq(sIdx, qIdx);
+  active = { s: sIdx, q: qIdx };
+  if (act === 'up') return moveQuestion(sIdx, qIdx, -1);
+  if (act === 'down') return moveQuestion(sIdx, qIdx, 1);
+  if (act === 'del') return deleteQuestion(sIdx, qIdx);
+  if (act === 'dup') {
+    const copy = JSON.parse(JSON.stringify(q));
+    copy.id = tid('q_');
+    copy.title = (q.title || 'Question') + ' (copy)';
+    (copy.options || []).forEach(o => { o.id = tid('opt_'); });
+    (copy.rows || []).forEach(r => { r.id = tid('r_'); });
+    (copy.columns || []).forEach(c => { c.id = tid('c_'); });
+    sec(sIdx).questions.splice(qIdx + 1, 0, copy);
+    active = { s: sIdx, q: qIdx + 1 };
+    changed(true);
+    return focusCard(sIdx, qIdx + 1, '[data-f="title"]');
+  }
+  if (act === 'add-opt') {
+    q.options = q.options || [];
+    q.options.push({ id: tid('opt_'), text: 'Option ' + (q.options.length + 1), is_correct: false });
+    changed(true);
+    return focusCard(sIdx, qIdx, '.fe-opt[data-o="' + (q.options.length - 1) + '"] input', true);
+  }
+  if (act === 'del-opt') { q.options.splice(+btn.closest('[data-o]').dataset.o, 1); return changed(true); }
+  if (act === 'add-other') { q.has_other_option = true; return changed(true); }
+  if (act === 'del-other') { q.has_other_option = false; return changed(true); }
+  if (act === 'add-row') { q.rows.push({ id: tid('r_'), text: 'Row ' + (q.rows.length + 1) }); changed(true); return focusCard(sIdx, qIdx, '[data-row="' + (q.rows.length - 1) + '"] input', true); }
+  if (act === 'add-col') { q.columns.push({ id: tid('c_'), text: 'Column ' + (q.columns.length + 1) }); changed(true); return focusCard(sIdx, qIdx, '[data-col="' + (q.columns.length - 1) + '"] input', true); }
+  if (act === 'del-row') { q.rows.splice(+btn.closest('[data-row]').dataset.row, 1); return changed(true); }
+  if (act === 'del-col') { q.columns.splice(+btn.closest('[data-col]').dataset.col, 1); return changed(true); }
+  if (act === 'key') { q._key = !q._key; renderFormStructure(); return focusCard(sIdx, qIdx, '[data-act="key"]'); }
+  if (act === 'more') { q._more = !q._more; renderFormStructure(); return focusCard(sIdx, qIdx, '[data-act="more"]'); }
+  if (act === 'suggest') { const d = { type: btn.dataset.type, validation: btn.dataset.validation || '' }; q._typeManual = true; applyDetected(q, d); changed(true); showToast('Changed to ' + typeLabel(d) + '.'); return focusCard(sIdx, qIdx, '[data-f="type"]'); }
+});
+
+container.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.target.dataset.f !== 'opt') return;
+  e.preventDefault();
+  const card = e.target.closest('.fe-q');
+  const sIdx = +card.dataset.s, qIdx = +card.dataset.q, q = qq(sIdx, qIdx);
+  const at = +e.target.closest('[data-o]').dataset.o + 1;
+  q.options.splice(at, 0, { id: tid('opt_'), text: 'Option ' + (q.options.length + 1), is_correct: false });
+  changed(true);
+  focusCard(sIdx, qIdx, '.fe-opt[data-o="' + at + '"] input', true);
+});
+
+/* drag and drop (mouse / pen); arrow buttons and the section picker cover touch and keyboard */
+let dragFrom = null;
+container.addEventListener('pointerdown', e => {
+  const handle = e.target.closest('.fe-drag');
+  if (handle) handle.closest('.fe-q').setAttribute('draggable', 'true');
+});
+container.addEventListener('dragstart', e => {
+  const card = e.target.closest('.fe-q');
+  if (!card) return;
+  dragFrom = { s: +card.dataset.s, q: +card.dataset.q };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', 'question');
+  card.classList.add('is-dragging');
+});
+container.addEventListener('dragover', e => {
+  if (!dragFrom) return;
+  const card = e.target.closest('.fe-q');
+  const empty = e.target.closest('.fe-drop-empty');
+  if (!card && !empty) return;
+  e.preventDefault();
+  container.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-into'));
+  if (empty) return empty.classList.add('drop-into');
+  const r = card.getBoundingClientRect();
+  card.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
+});
+container.addEventListener('drop', e => {
+  if (!dragFrom) return;
+  e.preventDefault();
+  const card = e.target.closest('.fe-q');
+  const empty = e.target.closest('.fe-drop-empty');
+  const from = dragFrom;
+  dragFrom = null;
+  if (empty) return moveQuestionTo(from, +empty.dataset.dropSection, 0);
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  const toS = +card.dataset.s;
+  const toQ = +card.dataset.q + (e.clientY < r.top + r.height / 2 ? 0 : 1);
+  if (from.s === toS && (toQ === from.q || toQ === from.q + 1)) return renderFormStructure();
+  moveQuestionTo(from, toS, toQ);
+});
+container.addEventListener('dragend', () => { dragFrom = null; renderFormStructure(); });
+
+/* ---------------- title / description ---------------- */
+const topbarTitleInput = document.getElementById('topbar-title-input');
+const formTitleInput = document.getElementById('form-title-input');
+topbarTitleInput.addEventListener('input', () => { formTitleInput.value = topbarTitleInput.value; FORM_DATA.title = topbarTitleInput.value; scheduleSave(); });
+formTitleInput.addEventListener('input', () => { topbarTitleInput.value = formTitleInput.value; FORM_DATA.title = formTitleInput.value; scheduleSave(); });
+document.getElementById('form-description-input').addEventListener('input', e => { FORM_DATA.description = e.target.value; scheduleSave(); });
+
+/* ---------------- autosave (one request at a time) ---------------- */
+function setBadge(text, state) {
+  const b = document.getElementById('save-status-badge');
+  b.textContent = text;
+  b.dataset.state = state || '';
 }
 
-function executeAutoSave() {
-  const badge = document.getElementById('save-status-badge');
-  const payload = {
+function scheduleSave() {
+  dirty = true;
+  setBadge('Saving…', 'saving');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(executeAutoSave, 600);
+}
+const triggerAutoSave = scheduleSave;
+
+function ref(id, prefix) {
+  const r = real(id);
+  return isTemp(r) ? { id: null, temp_id: r } : { id: r, temp_id: null };
+}
+
+function buildPayload() {
+  return {
     title: FORM_DATA.title,
     description: FORM_DATA.description,
-    theme: FORM_DATA.theme,
-    status: FORM_DATA.status || 'published',
-    sections: FORM_DATA.sections.map((s, sIdx) => ({
-      id: String(s.id).startsWith('sec_') ? null : s.id,
-      temp_id: String(s.id).startsWith('sec_') ? s.id : null,
-      title: s.title,
-      description: s.description,
-      order: sIdx,
+    theme_preset: FORM_DATA.theme,
+    font_style: FORM_DATA.font_style,
+    sections: FORM_DATA.sections.map(s => Object.assign(ref(s.id), {
+      title: s.title || '',
+      description: s.description || '',
       after_section_action: s.after_section_action || 'next',
-      goto_section: s.goto_section || null,
-      questions: (s.questions || []).map((q, qIdx) => ({
-        id: String(q.id).startsWith('q_') ? null : q.id,
-        temp_id: String(q.id).startsWith('q_') ? q.id : null,
+      goto_section: s.after_section_action === 'goto' ? real(s.goto_section) : null,
+      questions: (s.questions || []).map(q => Object.assign(ref(q.id), {
         title: q.title,
         description: q.description || '',
         question_type: q.question_type,
-        is_required: q.is_required,
-        order: qIdx,
-        scale_min: q.scale_min || 1,
+        is_required: !!q.is_required,
+        scale_min: q.scale_min === 0 ? 0 : (q.scale_min || 1),
         scale_max: q.scale_max || 5,
         scale_min_label: q.scale_min_label || '',
         scale_max_label: q.scale_max_label || '',
         quiz_points: q.quiz_points || 0,
-        options: (q.options || []).map((o, oIdx) => ({
-          id: String(o.id).startsWith('opt_') ? null : o.id,
-          text: o.text,
-          is_correct: o.is_correct || false,
-          order: oIdx,
-          go_to_section_id: o.go_to_section || null
-        })),
-        rows: (q.rows || []).map((r, rIdx) => ({
-          id: String(r.id).startsWith('r_') ? null : r.id,
-          text: r.text,
-          order: rIdx
-        })),
-        columns: (q.columns || []).map((c, cIdx) => ({
-          id: String(c.id).startsWith('c_') ? null : c.id,
-          text: c.text,
-          order: cIdx
-        }))
+        validation_type: q.validation_type || '',
+        min_length: q.min_length || null,
+        max_length: q.max_length || null,
+        min_selections: q.min_selections || null,
+        max_selections: q.max_selections || null,
+        has_other_option: !!q.has_other_option,
+        shuffle_options: !!q.shuffle_options,
+        options: (q.options || []).map(o => Object.assign(ref(o.id), { text: o.text, is_correct: !!o.is_correct, go_to_section_id: o.go_to_section != null ? real(o.go_to_section) : null })),
+        rows: (q.rows || []).map(r => Object.assign(ref(r.id), { text: r.text })),
+        columns: (q.columns || []).map(c => Object.assign(ref(c.id), { text: c.text }))
       }))
     }))
   };
+}
 
-  fetch('/forms/api/' + FORM_DATA.pk + '/autosave/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRFToken': '{{ csrf_token }}'
-    },
-    body: JSON.stringify(payload)
-  })
-  .then(res => res.json())
-  .then(data => {
-    if (data.status === 'ok' || data.status === 'saved') {
-      // Sync newly created DB IDs back into FORM_DATA so subsequent autosaves update instead of recreating
-      const secMap = data.section_id_map || {};
-      const qMap = data.question_id_map || {};
-      FORM_DATA.sections.forEach(s => {
-        if (secMap[String(s.id)]) s.id = secMap[String(s.id)];
-        if (s.goto_section && secMap[String(s.goto_section)]) s.goto_section = secMap[String(s.goto_section)];
-        (s.questions || []).forEach(q => {
-          if (qMap[String(q.id)]) q.id = qMap[String(q.id)];
-          (q.options || []).forEach(o => {
-            if (o.go_to_section && secMap[String(o.go_to_section)]) {
-              o.go_to_section = secMap[String(o.go_to_section)];
-            }
-          });
-        });
-      });
-      badge.innerHTML = '<span style="color:#0D9488;">✓</span> Saved to cloud';
-    } else {
-      badge.innerHTML = '<span style="color:#EF4444;">✕</span> Error saving';
-    }
-  })
-  .catch(() => {
-    badge.innerHTML = '<span style="color:#EF4444;">✕</span> Offline';
+function remapIds() {
+  const m = x => (x != null && ID_MAP[String(x)] != null ? ID_MAP[String(x)] : x);
+  FORM_DATA.sections.forEach(s => {
+    s.id = m(s.id); s.goto_section = m(s.goto_section);
+    (s.questions || []).forEach(q => {
+      q.id = m(q.id);
+      (q.options || []).forEach(o => { o.id = m(o.id); o.go_to_section = m(o.go_to_section); });
+      (q.rows || []).forEach(r => { r.id = m(r.id); });
+      (q.columns || []).forEach(c => { c.id = m(c.id); });
+    });
   });
 }
 
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function executeAutoSave() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  recordHistory();
+  if (saving) { saveQueued = true; return; }
+  saving = true;
+  dirty = false;
+  fetch('/forms/api/' + FORM_DATA.pk + '/autosave/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+    body: JSON.stringify(buildPayload())
+  })
+    .then(res => res.ok ? res.json() : Promise.reject(res.status))
+    .then(data => {
+      ['section_id_map', 'question_id_map', 'option_id_map', 'row_id_map', 'col_id_map'].forEach(k => Object.assign(ID_MAP, data[k] || {}));
+      remapIds();
+      const pts = document.getElementById('total-points-display');
+      if (pts && data.total_points != null) pts.textContent = data.total_points;
+      if (!dirty) setBadge('Saved', 'ok');
+    })
+    .catch(() => { dirty = true; setBadge('Not saved. Retrying…', 'error'); saveQueued = true; })
+    .finally(() => {
+      saving = false;
+      if (saveQueued) { saveQueued = false; saveTimer = setTimeout(executeAutoSave, dirty ? 3000 : 0); }
+    });
 }
 
-// Modal Triggers
-function openSettingsModal() {
-  document.getElementById('settings-modal').style.display = 'flex';
+window.addEventListener('beforeunload', e => {
+  if (dirty || saving || saveTimer) { e.preventDefault(); e.returnValue = ''; }
+});
+
+/* ---------------- undo / redo ---------------- */
+const historyStack = [];
+let historyIndex = -1;
+
+function snapshot() { return JSON.stringify(FORM_DATA, (k, v) => (k.charAt(0) === '_' ? undefined : v)); }
+
+function recordHistory() {
+  const snap = snapshot();
+  if (historyIndex >= 0 && historyStack[historyIndex] === snap) return;
+  historyStack.splice(historyIndex + 1);
+  historyStack.push(snap);
+  if (historyStack.length > 80) historyStack.shift();
+  historyIndex = historyStack.length - 1;
+  updateUndoRedoButtons();
 }
-function closeSettingsModal() {
-  document.getElementById('settings-modal').style.display = 'none';
+
+function restore(idx) {
+  historyIndex = idx;
+  FORM_DATA = JSON.parse(historyStack[idx]);
+  remapIds();
+  historyStack[idx] = snapshot();
+  topbarTitleInput.value = formTitleInput.value = FORM_DATA.title || '';
+  document.getElementById('form-description-input').value = FORM_DATA.description || '';
+  active = null;
+  renderFormStructure();
+  updateUndoRedoButtons();
+  dirty = true;
+  setBadge('Saving…', 'saving');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(executeAutoSave, 300);
 }
+
+function performUndo() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; recordHistory(); }
+  if (historyIndex > 0) { restore(historyIndex - 1); showToast('Undone'); }
+}
+function performRedo() {
+  if (historyIndex < historyStack.length - 1) { restore(historyIndex + 1); showToast('Redone'); }
+}
+function updateUndoRedoButtons() {
+  document.getElementById('topbar-undo-btn').disabled = historyIndex <= 0 && !saveTimer;
+  document.getElementById('topbar-redo-btn').disabled = historyIndex >= historyStack.length - 1;
+}
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) return; // keep normal text undo
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); performUndo(); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); performRedo(); }
+});
+setInterval(updateUndoRedoButtons, 500);
+
+/* ---------------- modals ---------------- */
+let lastFocus = null;
+function openModal(id) { lastFocus = document.activeElement; const m = document.getElementById(id); m.hidden = false; const f = m.querySelector('button, input, select, textarea'); if (f) f.focus(); }
+function closeModal(id) { document.getElementById(id).hidden = true; if (lastFocus) lastFocus.focus(); }
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('.fe-modal:not([hidden])').forEach(m => { if (m.id === 'preview-modal') closePreviewModal(); else closeModal(m.id); });
+});
+document.querySelectorAll('.fe-modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) { if (m.id === 'preview-modal') closePreviewModal(); else closeModal(m.id); } }));
+
+function switchEditorTab() { window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+function openSettingsModal() { document.getElementById('settings-error').hidden = true; openModal('settings-modal'); }
+function closeSettingsModal() { closeModal('settings-modal'); }
+document.getElementById('setting-is-quiz').addEventListener('change', e => { document.getElementById('quiz-subsettings').hidden = !e.target.checked; });
+
 function saveSettings(e) {
   e.preventDefault();
   const formEl = document.getElementById('settings-form');
-  const formData = new FormData(formEl);
-  const payload = {
-    is_quiz: formEl.querySelector('[name="is_quiz"]').checked,
-    show_quiz_score: formEl.querySelector('[name="show_quiz_score"]')?.checked || false,
-    show_correct_answers: formEl.querySelector('[name="show_correct_answers"]')?.checked || false,
-    collect_emails: formEl.querySelector('[name="collect_emails"]').checked,
-    limit_one_response: formEl.querySelector('[name="limit_one_response"]').checked,
-    allow_multiple_submissions: formEl.querySelector('[name="allow_multiple_submissions"]').checked,
-    is_accepting_responses: formEl.querySelector('[name="is_accepting_responses"]').checked,
-    max_responses: formEl.querySelector('[name="max_responses"]').value || null,
-    closing_date: formEl.querySelector('[name="closing_date"]').value || null,
-    show_progress_bar: formEl.querySelector('[name="show_progress_bar"]').checked,
-    shuffle_questions: formEl.querySelector('[name="shuffle_questions"]').checked,
-    confirmation_message: formEl.querySelector('[name="confirmation_message"]').value
-  };
-
+  const payload = {};
+  formEl.querySelectorAll('input, textarea').forEach(el => {
+    if (!el.name) return;
+    payload[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+  });
+  const err = document.getElementById('settings-error');
   fetch('/forms/api/' + FORM_DATA.pk + '/settings/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRFToken': '{{ csrf_token }}'
-    },
-    body: JSON.stringify(payload)
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF }, body: JSON.stringify(payload)
   })
-  .then(r => r.json())
-  .then(data => {
-    if (data.status === 'ok') {
-      FORM_DATA.is_quiz = payload.is_quiz;
-      document.getElementById('quiz-banner').style.display = payload.is_quiz ? 'flex' : 'none';
+    .then(r => r.json().then(d => ({ ok: r.ok, d })))
+    .then(({ ok, d }) => {
+      if (!ok || d.status !== 'ok') { err.textContent = d.message || 'Could not save settings.'; err.hidden = false; return; }
+      FORM_DATA.is_quiz = !!payload.is_quiz;
+      document.getElementById('quiz-banner').hidden = !FORM_DATA.is_quiz;
       renderFormStructure();
       closeSettingsModal();
-    }
-  });
+      showToast(d.is_accepting ? 'Settings saved. The form is accepting responses.' : 'Settings saved. The form is NOT accepting responses right now.', d.is_accepting);
+    })
+    .catch(() => { err.textContent = 'Network error. Settings were not saved.'; err.hidden = false; });
 }
 
-function openThemeModal() {
-  document.getElementById('theme-modal').style.display = 'flex';
+function openThemeModal() { markTheme(); openModal('theme-modal'); }
+function closeThemeModal() { closeModal('theme-modal'); }
+function markTheme() {
+  document.querySelectorAll('.theme-preset-btn').forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === FORM_DATA.theme ? 'true' : 'false'));
+  document.getElementById('form-header-card').style.borderTopColor = THEME_COLORS[FORM_DATA.theme] || THEME_COLORS.classic_linen;
 }
-function closeThemeModal() {
-  document.getElementById('theme-modal').style.display = 'none';
-}
-function applyTheme(themeKey) {
-  FORM_DATA.theme = themeKey;
-  const headerCard = document.getElementById('form-header-card');
-  const colors = {
-    classic_linen: '#FFB020',
-    navy_professional: '#14213D',
-    amber_minimal: '#F59E0B',
-    teal_modern: '#0D9488',
-    purple_creative: '#8B5CF6'
-  };
-  headerCard.style.borderTopColor = colors[themeKey] || '#FFB020';
-  triggerAutoSave();
+function applyTheme(themeKey) { FORM_DATA.theme = themeKey; markTheme(); scheduleSave(); }
+function applyFont(font) {
+  FORM_DATA.font_style = font;
+  const head = document.getElementById('form-header-card');
+  head.classList.remove('ff-font-sans', 'ff-font-serif', 'ff-font-mono');
+  head.classList.add('ff-font-' + font);
+  scheduleSave();
 }
 
 function openPreviewModal() {
-  const modal = document.getElementById('preview-modal');
-  const iframe = document.getElementById('preview-iframe');
-  const previewUrl = '{% url "public_form_view" form.share_code %}?preview=1&_t=' + Date.now();
-  iframe.src = previewUrl;
-  const newTabBtn = document.getElementById('preview-newtab-link');
-  if (newTabBtn) newTabBtn.href = previewUrl;
-  setPreviewViewport('100%');
-  modal.style.display = 'flex';
+  const url = '{% url "public_form_view" form.share_code %}?preview=1&_t=' + Date.now();
+  const go = () => {
+    document.getElementById('preview-iframe').src = url;
+    document.getElementById('preview-newtab-link').href = url;
+    setPreviewViewport('100%');
+    openModal('preview-modal');
+  };
+  if (saveTimer || saving) { executeAutoSave(); setTimeout(go, 700); } else go();
 }
-
-function closePreviewModal() {
-  const modal = document.getElementById('preview-modal');
-  modal.style.display = 'none';
-  const iframe = document.getElementById('preview-iframe');
-  iframe.src = 'about:blank';
-}
-
+function closePreviewModal() { closeModal('preview-modal'); document.getElementById('preview-iframe').src = 'about:blank'; }
 function setPreviewViewport(width) {
-  const iframe = document.getElementById('preview-iframe');
-  iframe.style.maxWidth = width;
-  ['desktop', 'tablet', 'mobile'].forEach(dev => {
-    const btn = document.getElementById('prev-btn-' + dev);
-    if (!btn) return;
-    const isTarget = (width === '100%' && dev === 'desktop') || (width === '768px' && dev === 'tablet') || (width === '375px' && dev === 'mobile');
-    btn.style.background = isTarget ? 'rgba(255,255,255,0.2)' : 'transparent';
-    btn.style.borderColor = isTarget ? '#FFB020' : 'rgba(255,255,255,0.3)';
-  });
+  document.getElementById('preview-iframe').style.maxWidth = width;
+  [['desktop', '100%'], ['tablet', '768px'], ['mobile', '375px']].forEach(([dev, w]) => document.getElementById('prev-btn-' + dev).setAttribute('aria-pressed', w === width ? 'true' : 'false'));
 }
 
-function openShareModal() {
-  updateShareModalStatusUi();
-  switchShareTab('link');
-  document.getElementById('share-modal').style.display = 'flex';
-}
-
-function closeShareModal() {
-  document.getElementById('share-modal').style.display = 'none';
-}
-
+function openShareModal() { updateShareModalStatusUi(); switchShareTab('link'); openModal('share-modal'); }
+function closeShareModal() { closeModal('share-modal'); }
 function updateShareModalStatusUi() {
-  const isPublished = (FORM_DATA.status === 'published');
+  const live = FORM_DATA.status === 'published';
   const card = document.getElementById('share-status-card');
-  const dot = document.getElementById('share-status-dot');
-  const title = document.getElementById('share-status-title');
-  const desc = document.getElementById('share-status-desc');
-  const btn = document.getElementById('share-modal-publish-btn');
-  const topbarBtn = document.getElementById('publish-toggle-btn');
-
-  if (isPublished) {
-    card.style.background = '#ECFDF5';
-    card.style.border = '1px solid #A7F3D0';
-    dot.style.background = '#10B981';
-    title.textContent = 'Live & Accepting Responses';
-    title.style.color = '#065F46';
-    desc.textContent = 'Anyone with the link can open and submit responses.';
-    desc.style.color = '#047857';
-    btn.textContent = 'Pause (Draft)';
-    btn.style.background = '#F1F5F9';
-    btn.style.color = '#475569';
-    btn.style.border = '1px solid #CBD5E1';
-
-    if (topbarBtn) {
-      topbarBtn.textContent = 'Live · Share';
-      topbarBtn.style.background = '#0D9488';
-      topbarBtn.style.color = '#FFFFFF';
-      topbarBtn.style.borderColor = '#0D9488';
-    }
-  } else {
-    card.style.background = '#FFFBEB';
-    card.style.border = '1.5px solid #FDE68A';
-    dot.style.background = '#F59E0B';
-    title.textContent = 'Draft Mode (Link Inactive)';
-    title.style.color = '#92400E';
-    desc.textContent = 'Respondents will see "no longer accepting responses" until published.';
-    desc.style.color = '#B45309';
-    btn.textContent = 'Publish form now';
-    btn.style.background = '#0D9488';
-    btn.style.color = '#FFFFFF';
-    btn.style.border = 'none';
-
-    if (topbarBtn) {
-      topbarBtn.textContent = 'Publish & Share';
-      topbarBtn.style.background = '#FFB020';
-      topbarBtn.style.color = '#14213D';
-      topbarBtn.style.borderColor = '#FFB020';
-    }
-  }
+  card.classList.toggle('is-live', live);
+  document.getElementById('share-status-title').textContent = live ? 'Published' : 'Draft';
+  document.getElementById('share-status-desc').textContent = live ? 'Anyone with the link can respond.' : 'The link shows "not accepting responses" until you publish.';
+  document.getElementById('share-modal-publish-btn').textContent = live ? 'Move to draft' : 'Publish now';
+  const top = document.getElementById('publish-toggle-btn');
+  top.textContent = live ? 'Live · Share' : 'Publish & share';
+  top.classList.toggle('is-live', live);
 }
-
 function togglePublishFromModal() {
   const btn = document.getElementById('share-modal-publish-btn');
   btn.disabled = true;
-  btn.textContent = 'Updating…';
-
-  fetch('/forms/api/' + FORM_DATA.pk + '/publish/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRFToken': '{{ csrf_token }}'
-    }
-  })
-  .then(r => r.json())
-  .then(data => {
-    btn.disabled = false;
-    if (data.status === 'ok' || data.status === 'success') {
-      FORM_DATA.status = data.form_status;
-      updateShareModalStatusUi();
-      showToast(data.form_status === 'published' ? '🎉 Form published and live!' : 'Form moved to Draft.');
-    }
-  })
-  .catch(() => {
-    btn.disabled = false;
-    alert('Network error while updating publish status.');
+  fetch('/forms/api/' + FORM_DATA.pk + '/publish/', { method: 'POST', headers: { 'X-CSRFToken': CSRF } })
+    .then(r => r.json())
+    .then(d => { if (d.status === 'ok') { FORM_DATA.status = d.form_status; updateShareModalStatusUi(); showToast(d.message); } })
+    .catch(() => showToast('Network error. Publish status not changed.', false))
+    .finally(() => { btn.disabled = false; });
+}
+const togglePublishStatus = togglePublishFromModal;
+function switchShareTab(name) {
+  ['link', 'qr', 'embed'].forEach(t => {
+    document.getElementById('share-content-' + t).hidden = t !== name;
+    document.getElementById('tab-btn-' + t).setAttribute('aria-selected', t === name ? 'true' : 'false');
   });
 }
-
-function switchShareTab(tabName) {
-  document.querySelectorAll('.share-tab-content').forEach(c => c.style.display = 'none');
-  document.querySelectorAll('.share-tab-btn').forEach(b => {
-    b.style.color = '#64748B';
-    b.style.borderBottomColor = 'transparent';
-  });
-
-  const content = document.getElementById('share-content-' + tabName);
-  const btn = document.getElementById('tab-btn-' + tabName);
-  if (content) content.style.display = 'block';
-  if (btn) {
-    btn.style.color = '#14213D';
-    btn.style.borderBottomColor = '#FFB020';
-  }
-}
-
-function copyShareUrl() {
-  const input = document.getElementById('share-link-input');
+function copyText(id, btn) {
+  const input = document.getElementById(id);
   input.select();
-  navigator.clipboard.writeText(input.value);
-  const btn = document.getElementById('copy-share-btn');
-  btn.textContent = 'Copied!';
-  setTimeout(() => btn.textContent = 'Copy', 2000);
+  (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject()).catch(() => document.execCommand('copy'));
+  if (btn) { const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = t; }, 1600); }
 }
+function copyShareUrl() { copyText('share-link-input', document.getElementById('copy-share-btn')); }
+function copyEmbedCode() { copyText('share-embed-input'); showToast('Embed code copied.'); }
 
-function copyEmbedCode() {
-  const input = document.getElementById('share-embed-input');
-  input.select();
-  navigator.clipboard.writeText(input.value);
-  showToast('Embed code copied to clipboard!');
-}
-
-function openImportModal() {
-  document.getElementById('import-modal').style.display = 'flex';
-}
-function closeImportModal() {
-  document.getElementById('import-modal').style.display = 'none';
-}
+function openImportModal() { const e = document.getElementById('import-error'); if (e) e.hidden = true; openModal('import-modal'); }
+function closeImportModal() { closeModal('import-modal'); }
 function submitImport() {
   const selected = document.querySelector('input[name="source_form_id"]:checked');
-  if (!selected) {
-    alert('Please select a form to import from.');
-    return;
-  }
-  fetch('/forms/api/' + FORM_DATA.pk + '/import-questions/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRFToken': '{{ csrf_token }}'
-    },
-    body: JSON.stringify({ source_form_id: selected.value })
-  })
-  .then(r => r.json())
-  .then(data => {
-    if (data.status === 'ok') {
-      window.location.reload();
-    }
-  });
+  const err = document.getElementById('import-error');
+  if (!selected) { err.textContent = 'Pick a form to import from.'; err.hidden = false; return; }
+  const send = () => {
+    const body = new FormData();
+    body.append('source_form_id', selected.value);
+    fetch('/forms/api/' + FORM_DATA.pk + '/import-questions/', {
+      method: 'POST', headers: { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest' }, body
+    })
+      .then(r => r.json())
+      .then(d => {
+        if (d.status === 'ok') { dirty = false; window.location.reload(); }
+        else { err.textContent = d.message || 'Import failed.'; err.hidden = false; }
+      })
+      .catch(() => { err.textContent = 'Network error. Nothing was imported.'; err.hidden = false; });
+  };
+  if (saveTimer || saving) { executeAutoSave(); setTimeout(send, 900); } else send();
 }
 
 function showToast(message, isSuccess = true) {
@@ -1132,137 +1176,22 @@ function showToast(message, isSuccess = true) {
   if (!toast) {
     toast = document.createElement('div');
     toast.id = 'editor-toast-notification';
-    toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:30px;font-size:0.9rem;font-weight:700;z-index:9999;box-shadow:0 8px 24px rgba(0,0,0,0.18);transition:all .3s ease;display:flex;align-items:center;gap:10px;pointer-events:none;';
+    toast.className = 'fe-toast';
+    toast.setAttribute('role', 'status');
     document.body.appendChild(toast);
   }
-  toast.style.background = isSuccess ? '#0D9488' : '#DC2626';
-  toast.style.color = '#FFFFFF';
-  toast.innerHTML = message;
-  toast.style.opacity = '1';
-  toast.style.transform = 'translateX(-50%) translateY(0)';
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateX(-50%) translateY(20px)';
-  }, 4000);
+  toast.textContent = message;
+  toast.classList.toggle('is-error', !isSuccess);
+  toast.classList.add('is-on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => toast.classList.remove('is-on'), 3500);
 }
 
-function togglePublishStatus() {
-  const btn = document.getElementById('publish-toggle-btn');
-  btn.disabled = true;
-  btn.style.opacity = '0.75';
-
-  fetch('/forms/api/' + FORM_DATA.pk + '/publish/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRFToken': '{{ csrf_token }}'
-    }
-  })
-  .then(r => r.json())
-  .then(data => {
-    btn.disabled = false;
-    btn.style.opacity = '1';
-    if (data.status === 'ok' || data.status === 'success') {
-      const isPublished = (data.form_status === 'published' || data.is_published === true);
-      FORM_DATA.status = isPublished ? 'published' : 'draft';
-      if (isPublished) {
-        btn.textContent = 'Published ✓';
-        btn.style.background = '#0D9488';
-        btn.style.color = '#FFFFFF';
-        btn.style.borderColor = '#0D9488';
-        showToast('🎉 Form is now Published! Anyone with the link can submit responses.');
-      } else {
-        btn.textContent = 'Publish';
-        btn.style.background = '#FFB020';
-        btn.style.color = '#14213D';
-        btn.style.borderColor = '#FFB020';
-        showToast('Form returned to Draft mode.', false);
-      }
-    } else {
-      alert('Error updating status: ' + (data.message || 'Unknown error'));
-    }
-  })
-  .catch(err => {
-    btn.disabled = false;
-    btn.style.opacity = '1';
-    alert('Network error while toggling publish status.');
-  });
-}
-
-// Undo / Redo History Stack
-const historyStack = [];
-let historyIndex = -1;
-let isRestoringHistory = false;
-
-function recordHistory() {
-  if (isRestoringHistory) return;
-  const snapshot = JSON.stringify(FORM_DATA);
-  if (historyIndex >= 0 && historyStack[historyIndex] === snapshot) return;
-  if (historyIndex < historyStack.length - 1) {
-    historyStack.splice(historyIndex + 1);
-  }
-  historyStack.push(snapshot);
-  if (historyStack.length > 50) historyStack.shift();
-  historyIndex = historyStack.length - 1;
-  updateUndoRedoButtons();
-}
-
-function performUndo() {
-  if (historyIndex > 0) {
-    isRestoringHistory = true;
-    historyIndex--;
-    FORM_DATA = JSON.parse(historyStack[historyIndex]);
-    renderFormStructure();
-    triggerAutoSave();
-    isRestoringHistory = false;
-    updateUndoRedoButtons();
-    showToast('↩ Undone');
-  }
-}
-
-function performRedo() {
-  if (historyIndex < historyStack.length - 1) {
-    isRestoringHistory = true;
-    historyIndex++;
-    FORM_DATA = JSON.parse(historyStack[historyIndex]);
-    renderFormStructure();
-    triggerAutoSave();
-    isRestoringHistory = false;
-    updateUndoRedoButtons();
-    showToast('↪ Redone');
-  }
-}
-
-function updateUndoRedoButtons() {
-  const undoBtn = document.getElementById('topbar-undo-btn');
-  const redoBtn = document.getElementById('topbar-redo-btn');
-  if (undoBtn) {
-    undoBtn.disabled = historyIndex <= 0;
-    undoBtn.style.opacity = historyIndex <= 0 ? '0.4' : '1';
-  }
-  if (redoBtn) {
-    redoBtn.disabled = historyIndex >= historyStack.length - 1;
-    redoBtn.style.opacity = historyIndex >= historyStack.length - 1 ? '0.4' : '1';
-  }
-}
-
-document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-    if (e.shiftKey) {
-      e.preventDefault();
-      performRedo();
-    } else {
-      e.preventDefault();
-      performUndo();
-    }
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-    e.preventDefault();
-    performRedo();
-  }
-});
-
-// Initial render
+/* ---------------- start ---------------- */
 renderFormStructure();
+markTheme();
+updateShareModalStatusUi();
 recordHistory();
+updateUndoRedoButtons();
 </script>
 {% endblock %}
