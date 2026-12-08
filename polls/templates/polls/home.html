@@ -25,31 +25,33 @@
         <button type="submit">Join <span aria-hidden="true">→</span></button>
       </form>
     </div>
-
-    <aside class="home-login-card" id="login-card" tabindex="-1" aria-labelledby="login-title"{% if login_form.errors %} data-has-error{% endif %}>
-      <span class="eyebrow">TEAM SIGN-IN</span>
-      <h2 id="login-title">Log in to your workspace</h2>
-      <p class="muted">Use the email and password your administrator gave you.</p>
-      <form method="post" action="{% url 'login' %}" class="auth-form" novalidate>
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{{ next }}">
-        {% if login_form.non_field_errors %}<div class="login-error" role="alert">{{ login_form.non_field_errors.0 }}</div>{% endif %}
-        <div class="form-group">
-          <label for="login-email">Email</label>
-          {{ login_form.username }}
-          {% for e in login_form.username.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
-        </div>
-        <div class="form-group">
-          <label for="login-password">Password</label>
-          {{ login_form.password }}
-          {% for e in login_form.password.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
-        </div>
-        <button class="btn full-width" type="submit">Log in</button>
-      </form>
-      <p class="login-help">Forgot your password? Ask your administrator to reset it.</p>
-    </aside>
   </div>
 </section>
+
+<div class="login-drawer-backdrop" id="login-drawer-backdrop" hidden></div>
+<aside class="home-login-card login-drawer" id="login-card" tabindex="-1" aria-labelledby="login-title" aria-hidden="true"{% if login_form.errors %} data-has-error{% endif %}>
+  <button type="button" class="login-drawer-close" id="login-drawer-close" aria-label="Close login form">✕</button>
+  <span class="eyebrow">TEAM SIGN-IN</span>
+  <h2 id="login-title">Log in to your workspace</h2>
+  <p class="muted">Use the email and password your administrator gave you.</p>
+  <form method="post" action="{% url 'login' %}" class="auth-form" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% if login_form.non_field_errors %}<div class="login-error" role="alert">{{ login_form.non_field_errors.0 }}</div>{% endif %}
+    <div class="form-group">
+      <label for="login-email">Email</label>
+      {{ login_form.username }}
+      {% for e in login_form.username.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+    </div>
+    <div class="form-group">
+      <label for="login-password">Password</label>
+      {{ login_form.password }}
+      {% for e in login_form.password.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+    </div>
+    <button class="btn full-width" type="submit">Log in</button>
+  </form>
+  <p class="login-help">Forgot your password? Ask your administrator to reset it.</p>
+</aside>
 
 <section class="home-metrics" aria-label="Platform benefits">
   <div><span aria-hidden="true">♟</span><strong>Sessions made interactive</strong></div>
@@ -184,13 +186,54 @@
 (function () {
   "use strict";
   var card = document.getElementById("login-card");
+  var backdrop = document.getElementById("login-drawer-backdrop");
+  var closeBtn = document.getElementById("login-drawer-close");
   var email = document.getElementById("login-email");
   if (!card || !email) return;
-  function focusLogin() { card.scrollIntoView({ behavior: "smooth", block: "center" }); window.setTimeout(function () { email.focus({ preventScroll: true }); }, 350); }
+
+  function openLoginDrawer() {
+    if (backdrop) {
+      backdrop.hidden = false;
+      void backdrop.offsetWidth;
+      backdrop.classList.add("is-open");
+    }
+    card.classList.add("is-open");
+    card.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    window.setTimeout(function () { email.focus({ preventScroll: true }); }, 220);
+  }
+
+  function closeLoginDrawer() {
+    card.classList.remove("is-open");
+    card.setAttribute("aria-hidden", "true");
+    if (backdrop) {
+      backdrop.classList.remove("is-open");
+      window.setTimeout(function () {
+        if (!card.classList.contains("is-open")) backdrop.hidden = true;
+      }, 260);
+    }
+    document.body.style.overflow = "";
+  }
+
   document.querySelectorAll("[data-focus-login]").forEach(function (a) {
-    a.addEventListener("click", function (e) { e.preventDefault(); var close = document.getElementById("mobile-drawer-close"); var d = document.getElementById("mobile-sidebar-drawer"); if (close && d && d.classList.contains("is-open")) close.click(); focusLogin(); });
+    a.addEventListener("click", function (e) {
+      e.preventDefault();
+      var close = document.getElementById("mobile-drawer-close");
+      var d = document.getElementById("mobile-sidebar-drawer");
+      if (close && d && d.classList.contains("is-open")) close.click();
+      openLoginDrawer();
+    });
   });
-  if (card.hasAttribute("data-has-error") || location.hash === "#login-card") { focusLogin(); }
+
+  if (closeBtn) closeBtn.addEventListener("click", closeLoginDrawer);
+  if (backdrop) backdrop.addEventListener("click", closeLoginDrawer);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && card.classList.contains("is-open")) closeLoginDrawer();
+  });
+
+  if (card.hasAttribute("data-has-error") || location.hash === "#login-card") {
+    openLoginDrawer();
+  }
 })();
 </script>
 {% endblock %}
