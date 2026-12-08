@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="AgenticX Poll: live polls, quizzes, word clouds and Q&amp;A that let every person in the room be heard.">
+  <meta name="description" content="AgenticX Polls: live polls, quizzes, word clouds and Q&amp;A that let every person in the room be heard.">
   <meta name="theme-color" content="#14213d">
-  <meta property="og:title" content="AgenticX Poll">
+  <meta property="og:title" content="AgenticX Polls">
   <meta property="og:description" content="Live polls, quizzes, word clouds and Q&amp;A for every audience.">
-  <title>{% block title %}AgenticX Poll · Hear Every Voice in the Room{% endblock %}</title>
+  <title>{% block title %}AgenticX Polls · Hear Every Voice in the Room{% endblock %}</title>
   <link rel="icon" type="image/jpeg" href="{% static 'polls/img/agenticx-logo.jpg' %}">
   <link rel="preload" href="{% static 'polls/fonts/inter-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'polls/css/style.css' %}?v=narrow-slide-v12">
@@ -22,9 +22,9 @@
       <span class="sidebar-toggle-bars" aria-hidden="true"><i></i><i></i><i></i></span>
     </button>
     {% endif %}
-    <a class="brand" href="{% url 'home' %}" aria-label="AgenticX Poll home">
+    <a class="brand" href="{% url 'home' %}" aria-label="AgenticX Polls home">
       <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="34" height="34">
-      <span>AgenticX <span class="brand-voice">Poll</span></span>
+      <span>AgenticX <span class="brand-voice">Polls</span></span>
     </a>
     {% if request.resolver_match.url_name == 'home' %}
       <nav class="home-nav" id="home-primary-nav" aria-label="Main navigation">
@@ -58,7 +58,7 @@
         <div class="sidebar-brand-row">
           <a class="sidebar-brand" href="{% url 'dashboard' %}">
             <img src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="" width="34" height="34">
-            <span class="sidebar-brand-text">AgenticX <b>Voice</b></span>
+            <span class="sidebar-brand-text">AgenticX <b>Polls</b></span>
           </a>
           <button class="sidebar-minimize-btn" id="sidebar-minimize-btn" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
             <svg class="sidebar-collapse-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -124,7 +124,7 @@
         <div class="home-footer-brand">
           <a class="footer-brand" href="{% url 'home' %}">
             <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="36" height="36">
-            <span>AgenticX <span class="brand-voice">Poll</span></span>
+            <span>AgenticX <span class="brand-voice">Polls</span></span>
           </a>
           <p>A live audience interaction platform for polls, quizzes, feedback and shared ideas.</p>
         </div>
@@ -152,7 +152,7 @@
         </div>
       </div>
       <div class="home-footer-bottom">
-        <span>&copy; {% now "Y" %} AgenticX Poll. All rights reserved.</span>
+        <span>&copy; {% now "Y" %} AgenticX Polls. All rights reserved.</span>
         <a href="{% url 'join' %}">Join with a code</a>
       </div>
     </footer>
@@ -162,7 +162,7 @@
         <div class="footer-col brand-col">
           <div class="footer-brand">
             <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="36" height="36">
-            <span>AgenticX <span class="brand-voice">Poll</span></span>
+            <span>AgenticX <span class="brand-voice">Polls</span></span>
           </div>
           <p class="muted" style="font-size:0.88rem;margin-top:10px;line-height:1.6;">
             The real-time interaction platform for live polls, speed quizzes, honest feedback, and shared consensus.
@@ -223,9 +223,9 @@
     <div class="mobile-drawer-backdrop" id="mobile-drawer-backdrop" hidden></div>
     <aside class="mobile-sidebar-drawer" id="mobile-sidebar-drawer" role="dialog" aria-modal="true" aria-label="Mobile Navigation" hidden>
       <div class="mobile-drawer-header">
-        <a class="brand" href="{% url 'home' %}" aria-label="AgenticX Poll home">
+        <a class="brand" href="{% url 'home' %}" aria-label="AgenticX Polls home">
           <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="AgenticX Logo" width="32" height="32">
-          <span>AgenticX <span class="brand-voice">Poll</span></span>
+          <span>AgenticX <span class="brand-voice">Polls</span></span>
         </a>
         <button class="mobile-drawer-close" id="mobile-drawer-close" type="button" aria-label="Close navigation menu">
           <span aria-hidden="true">✕</span>

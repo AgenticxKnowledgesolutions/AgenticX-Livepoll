@@ -6,9 +6,9 @@
 {% block content %}
 <div id="sp-app" class="self-paced" data-code="{{ presentation.join_code }}" data-answer-url="{% url 'self_paced_answer' presentation.join_code %}" data-restart-url="{% url 'self_paced_restart' presentation.join_code %}"{% if presentation.rtl %} dir="rtl"{% endif %}>
   <header class="audience-header">
-    <a class="brand" href="{% url 'home' %}" aria-label="AgenticX Poll home">
+    <a class="brand" href="{% url 'home' %}" aria-label="AgenticX Polls home">
       <img class="brand-logo-img" src="{% static 'polls/img/agenticx-logo.jpg' %}" alt="" width="30" height="30">
-      <span>AgenticX <span class="brand-voice">Poll</span></span>
+      <span>AgenticX <span class="brand-voice">Polls</span></span>
     </a>
     <span class="sp-progress-label" id="sp-progress-label" aria-live="polite"></span>
   </header>

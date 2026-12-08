@@ -1,5 +1,5 @@
 {% extends "polls/base.html" %}
-{% block title %}Executive Report · {{ presentation.title }} · AgenticX Poll{% endblock %}
+{% block title %}Executive Report · {{ presentation.title }} · AgenticX Polls{% endblock %}
 {% block main_class %}container report-container{% endblock %}
 {% block content %}
 <div class="report-page">
@@ -23,10 +23,10 @@
   <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--border);padding-bottom:12px;margin-bottom:20px;">
     <div>
       <p class="print-title" style="font-size:24pt;font-weight:800;color:var(--text);margin:0 0 6px;">{{ presentation.title }}</p>
-      <p style="margin:0;color:var(--muted);font-size:11pt;">AgenticX Poll Executive Presentation Summary · Join Code: {{ presentation.display_code }}</p>
+      <p style="margin:0;color:var(--muted);font-size:11pt;">AgenticX Polls Executive Presentation Summary · Join Code: {{ presentation.display_code }}</p>
     </div>
     <div style="text-align:right;">
-      <span style="font-size:14pt;font-weight:700;color:var(--primary);">AgenticX Poll</span>
+      <span style="font-size:14pt;font-weight:700;color:var(--primary);">AgenticX Polls</span>
       <p style="margin:4px 0 0;font-size:9pt;color:var(--muted);">{{ now|date:"F j, Y · H:i" }}</p>
     </div>
   </div>

@@ -58,7 +58,7 @@ THEMES = {
 def _sample_specs():
     """The eight designs with sample content (also what the theme previews show)."""
     return [
-        {"kind": "title", "title": "Innovation for a Better Future", "subtitle": "Live session · AgenticX Poll",
+        {"kind": "title", "title": "Innovation for a Better Future", "subtitle": "Live session · AgenticX Polls",
          "code": "4821 7390"},
         {"kind": "content", "kicker": "Agenda", "title": "What we will cover today",
          "bullets": ["Wins and key numbers", "Roadmap for next quarter", "Open questions from the room"]},
@@ -293,7 +293,7 @@ def _render(theme_key, specs, code="", brand=None):
         if theme_key == "creative_gradient":
             color = "#E9D5FF"
         x0 = 0.85 if theme_key not in ("elegant_light", "dark_executive") else 0.75
-        text(slide, left or "AgenticX Poll", x0, H - 0.62, 5, 0.3, 11, color)
+        text(slide, left or "AgenticX Polls", x0, H - 0.62, 5, 0.3, 11, color)
         if right:
             text(slide, right, W - 5.8, H - 0.62, 4.5 if theme_key != "corporate_professional" else 3.4, 0.3, 11,
                  color, align="right")

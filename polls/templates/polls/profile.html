@@ -1,5 +1,5 @@
 {% extends "polls/base.html" %}
-{% block title %}My Profile · AgenticX Poll{% endblock %}
+{% block title %}My Profile · AgenticX Polls{% endblock %}
 {% block main_class %}container profile-container{% endblock %}
 {% block content %}
 <div class="profile-page">
@@ -50,7 +50,7 @@
       <a class="btn" href="{% url 'password_change' %}">Change account password</a>
       <form method="post" action="{% url 'logout' %}">
         {% csrf_token %}
-        <button class="btn secondary" type="submit">Log out of AgenticX Poll</button>
+        <button class="btn secondary" type="submit">Log out of AgenticX Polls</button>
       </form>
     </div>
   </section>

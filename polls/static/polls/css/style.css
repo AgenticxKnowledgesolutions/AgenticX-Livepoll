@@ -6660,13 +6660,42 @@ h1, h2, h3, h4, h5, h6, p, label, .question-label, .sidebar-link, .btn, .card-ti
 @media (min-width: 1025px) {
   .editor-layout.is-enhanced {
     display: grid !important;
-    grid-template-columns: 240px minmax(0, 1fr) auto !important;
+    grid-template-columns: 310px minmax(0, 1fr) auto !important;
     align-items: start !important;
     gap: 20px !important;
     transition: grid-template-columns 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
   }
   .editor-layout.is-enhanced.has-sidebar-open {
-    grid-template-columns: 240px minmax(0, 1.35fr) minmax(340px, 385px) auto !important;
+    grid-template-columns: 290px minmax(0, 1.35fr) minmax(330px, 370px) auto !important;
+  }
+  .editor-layout.is-enhanced .question-card {
+    padding: 12px 12px !important;
+    gap: 8px !important;
+  }
+  .editor-layout.is-enhanced .question-meta {
+    min-width: 0;
+    flex: 1;
+  }
+  .editor-layout.is-enhanced .question-meta .badge {
+    display: inline-block;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-radius: 999px !important;
+    font-size: 0.72rem;
+    padding: 3px 9px;
+  }
+  .editor-layout.is-enhanced .question-meta h3,
+  .editor-layout.is-enhanced .slide-question-title {
+    font-size: 0.92rem;
+    line-height: 1.35;
+    word-break: normal;
+    overflow-wrap: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
   .editor-main {
     max-height: calc(100vh - 180px);
