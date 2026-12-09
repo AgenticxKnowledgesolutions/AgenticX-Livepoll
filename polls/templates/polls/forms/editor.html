@@ -24,6 +24,9 @@
         <button type="button" class="fe-icon-btn" onclick="openThemeModal()" title="Customize theme" aria-label="Customize theme">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18 1.8 1.8 0 0 0 1.8-1.8c0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2a1.8 1.8 0 0 1 1.8-1.8H17a4 4 0 0 0 4-4c0-4.9-4.1-8-9-8z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="7.5" cy="11.5" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7.5" r="1.2" fill="currentColor"/><circle cx="14.5" cy="7.5" r="1.2" fill="currentColor"/><circle cx="16.5" cy="11.5" r="1.2" fill="currentColor"/></svg>
         </button>
+        <button type="button" class="fe-icon-btn" onclick="openPreviewModal()" title="Preview" aria-label="Preview form">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
         <button type="button" class="fe-icon-btn" id="topbar-undo-btn" onclick="performUndo()" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
@@ -148,21 +151,6 @@
     </select>
     <div class="fe-modal-foot"><button type="button" class="btn small" onclick="closeThemeModal()">Done</button></div>
   </div>
-</div>
-
-<!-- PREVIEW -->
-<div id="preview-modal" class="fe-modal fe-modal-full" hidden role="dialog" aria-modal="true" aria-label="Form preview">
-  <div class="fe-preview-bar">
-    <strong>Preview</strong>
-    <div class="fe-preview-sizes">
-      <button type="button" class="btn secondary small" id="prev-btn-desktop" onclick="setPreviewViewport('100%')">Desktop</button>
-      <button type="button" class="btn secondary small" id="prev-btn-tablet" onclick="setPreviewViewport('768px')">Tablet</button>
-      <button type="button" class="btn secondary small" id="prev-btn-mobile" onclick="setPreviewViewport('375px')">Phone</button>
-      <a id="preview-newtab-link" href="{% url 'public_form_view' form.share_code %}?preview=1" target="_blank" rel="noopener" class="btn secondary small">Open in new tab</a>
-    </div>
-    <button type="button" class="fe-x" onclick="closePreviewModal()" aria-label="Close preview">✕</button>
-  </div>
-  <div class="fe-preview-stage"><iframe id="preview-iframe" title="Form preview" src="about:blank"></iframe></div>
 </div>
 
 <!-- PUBLISH & SHARE -->
@@ -1330,18 +1318,14 @@ function applyFont(font) {
 
 function openPreviewModal() {
   const url = '{% url "public_form_view" form.share_code %}?preview=1&_t=' + Date.now();
-  const go = () => {
-    document.getElementById('preview-iframe').src = url;
-    document.getElementById('preview-newtab-link').href = url;
-    setPreviewViewport('100%');
-    openModal('preview-modal');
-  };
-  if (saveTimer || saving) { executeAutoSave(); setTimeout(go, 700); } else go();
-}
-function closePreviewModal() { closeModal('preview-modal'); document.getElementById('preview-iframe').src = 'about:blank'; }
-function setPreviewViewport(width) {
-  document.getElementById('preview-iframe').style.maxWidth = width;
-  [['desktop', '100%'], ['tablet', '768px'], ['mobile', '375px']].forEach(([dev, w]) => document.getElementById('prev-btn-' + dev).setAttribute('aria-pressed', w === width ? 'true' : 'false'));
+  if (saveTimer || saving) {
+    const tab = window.open('about:blank', '_blank');
+    clearTimeout(saveTimer);
+    executeAutoSave();
+    setTimeout(() => { if (tab) tab.location.href = url; }, 700);
+  } else {
+    window.open(url, '_blank', 'noopener');
+  }
 }
 
 function openShareModal() { updateShareModalStatusUi(); switchShareTab('link'); openModal('share-modal'); }
