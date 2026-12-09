@@ -349,6 +349,7 @@ class Response(models.Model):
 # Google Forms-like Module Models
 from .form_models import (
     Form,
+    FormFolder,
     FormSection,
     FormQuestion,
     FormOption,
@@ -356,6 +357,7 @@ from .form_models import (
     FormGridColumn,
     FormResponse,
     QuestionResponse,
+    ExportFile,
     generate_form_share_code,
     FORM_THEME_CHOICES,
     QUESTION_TYPE_CHOICES,

@@ -22,6 +22,8 @@ FORM_THEME_CHOICES = [
 
 QUESTION_TYPE_CHOICES = [
     ("short_answer", "Short Answer"),
+    ("email", "Email"),
+    ("phone", "Phone Number"),
     ("paragraph", "Paragraph"),
     ("multiple_choice", "Multiple Choice"),
     ("checkboxes", "Checkboxes"),
@@ -39,6 +41,23 @@ QUESTION_TYPE_CHOICES = [
 ]
 
 
+class FormFolder(models.Model):
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="form_folders",
+    )
+    name = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        unique_together = [("owner", "name")]
+
+    def __str__(self):
+        return self.name
+
+
 class Form(models.Model):
     STATUS_CHOICES = [
         ("draft", "Draft"),
@@ -50,6 +69,13 @@ class Form(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="custom_forms",
+    )
+    folder = models.ForeignKey(
+        FormFolder,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="forms",
     )
     title = models.CharField(max_length=255, default="Untitled form")
     description = models.TextField(blank=True, default="")
@@ -94,6 +120,7 @@ class Form(models.Model):
         default="Your response has been recorded.",
     )
     allow_view_summary = models.BooleanField(default=False)
+    show_submit_another = models.BooleanField(default=False)
 
     # Form Theme Customization (Scoped to the form only)
     theme_preset = models.CharField(
@@ -210,6 +237,7 @@ class FormQuestion(models.Model):
 
     # Other Option
     has_other_option = models.BooleanField(default=False)
+    shuffle_options = models.BooleanField(default=False)
 
     # Quiz mode options
     points = models.PositiveIntegerField(default=0)
@@ -285,10 +313,18 @@ class FormResponse(models.Model):
     completion_seconds = models.PositiveIntegerField(default=0)
     ip_hash = models.CharField(max_length=64, blank=True, default="")
     submitted_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    edit_token = models.CharField(max_length=40, blank=True, default="", db_index=True)
     is_complete = models.BooleanField(default=True)
+    # Set only when the form allows one response per person. The unique constraint below makes the
+    # database refuse a second response even if two requests arrive at the same moment.
+    unique_key = models.CharField(max_length=80, null=True, blank=True, default=None, editable=False)
 
     class Meta:
         ordering = ["-submitted_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["form", "unique_key"], name="one_response_per_respondent"),
+        ]
 
     def __str__(self):
         return f"Response #{self.id} on {self.form.title} by {self.respondent_email or self.respondent_id[:8]}"
@@ -321,3 +357,34 @@ class QuestionResponse(models.Model):
 
     def __str__(self):
         return f"Answer for Q{self.question_id} on Response #{self.response_id}"
+
+
+class ExportFile(models.Model):
+    form = models.ForeignKey(Form, on_delete=models.CASCADE, related_name="export_files")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="form_exports",
+    )
+    filename = models.CharField(max_length=255)
+    file_path = models.CharField(max_length=500)
+    file_size = models.PositiveIntegerField(default=0)
+    row_count = models.PositiveIntegerField(default=0)
+    date_from = models.DateField(null=True, blank=True)
+    date_to = models.DateField(null=True, blank=True)
+    section = models.ForeignKey(
+        FormSection,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="export_files",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.filename} ({self.form.title})"

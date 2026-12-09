@@ -1,0 +1,157 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live · {{ form.title }} · AgenticX Polls</title>
+  <style>
+    @font-face { font-family: Inter; src: url("{% static 'polls/fonts/inter-latin-wght-normal.woff2' %}") format("woff2"); font-weight: 100 900; font-display: swap; }
+    :root { --navy: #14213D; --navy2: #1B2B4F; --amber: #FFB020; --ink: #fff; --muted: #C9D3E6; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { font-family: Inter, system-ui, sans-serif; background: linear-gradient(180deg, #14213D 0%, #101A33 100%); color: var(--ink); }
+    .fp { min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; padding: clamp(14px, 2.4vw, 32px); gap: clamp(14px, 2vw, 28px); }
+    .fp-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .fp-top h1 { font-size: clamp(1.1rem, 2.2vw, 1.6rem); margin: 0; flex: 1 1 240px; min-width: 0; }
+    .fp-pill { padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: .85rem; background: rgba(255,255,255,.1); }
+    .fp-pill.is-live { background: rgba(16,185,129,.18); color: #6EE7B7; }
+    .fp-pill.is-closed { background: rgba(239,68,68,.18); color: #FCA5A5; }
+    .fp-btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff; font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+    .fp-btn:hover { background: rgba(255,255,255,.08); }
+    .fp-btn:focus-visible, .fp-dot:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+    .fp-main { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: clamp(18px, 3vw, 48px); align-items: start; }
+    .fp-join { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); border-radius: 18px; padding: 22px; text-align: center; }
+    .fp-join p { color: var(--muted); margin: 0 0 14px; font-size: 1.05rem; }
+    .fp-qr { background: #fff; border-radius: 14px; padding: 14px; display: inline-block; }
+    .fp-qr img { width: min(260px, 60vw); height: auto; display: block; }
+    .fp-link { margin-top: 14px; font-weight: 700; color: var(--amber); word-break: break-all; font-size: .95rem; }
+    .fp-count { margin-top: 18px; font-size: 3rem; font-weight: 800; line-height: 1; }
+    .fp-count small { display: block; font-size: .95rem; color: var(--muted); font-weight: 600; margin-top: 6px; }
+    .fp-stage { min-width: 0; }
+    .fp-eyebrow { color: var(--amber); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: .85rem; }
+    .fp-stage h2 { font-size: clamp(1.4rem, 3.2vw, 2.4rem); margin: 6px 0 22px; line-height: 1.2; }
+    .fp-bars { display: grid; gap: 14px; }
+    .fp-bar-label { display: flex; justify-content: space-between; gap: 12px; font-size: clamp(1rem, 1.6vw, 1.25rem); font-weight: 600; margin-bottom: 6px; }
+    .fp-bar-track { height: clamp(18px, 2.4vw, 28px); background: rgba(255,255,255,.08); border-radius: 8px; overflow: hidden; }
+    .fp-bar-fill { height: 100%; background: var(--amber); border-radius: 8px; transition: width .6s ease; }
+    .fp-avg { font-size: 1.2rem; color: var(--muted); margin: -8px 0 18px; }
+    .fp-avg strong { color: #fff; font-size: 2.4rem; margin-right: 6px; }
+    .fp-texts { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+    .fp-texts li { background: rgba(255,255,255,.08); border-radius: 12px; padding: 10px 14px; font-size: 1.1rem; max-width: 100%; overflow-wrap: anywhere; }
+    .fp-grid { border-collapse: collapse; width: 100%; font-size: 1.05rem; }
+    .fp-grid th, .fp-grid td { padding: 10px; border-bottom: 1px solid rgba(255,255,255,.1); text-align: center; }
+    .fp-grid th[scope=row] { text-align: start; }
+    .fp-empty { color: var(--muted); font-size: 1.2rem; }
+    .fp-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    .fp-dots { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+    .fp-dot { width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: transparent; color: #fff; font: inherit; font-size: .8rem; cursor: pointer; }
+    .fp-dot[aria-current="true"] { background: var(--amber); color: var(--navy); border-color: var(--amber); font-weight: 800; }
+    .fp-error { color: #FCA5A5; }
+    @media (max-width: 820px) { .fp-main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="fp">
+    <header class="fp-top">
+      <h1>{{ form.title }}</h1>
+      <span class="fp-pill" id="fp-status">Loading…</span>
+      <button type="button" class="fp-btn" id="fp-auto" aria-pressed="false">Auto-advance: off</button>
+      <button type="button" class="fp-btn" id="fp-full">Full screen</button>
+      <a class="fp-btn" href="{% url 'form_responses_view' form.pk %}">Close</a>
+    </header>
+
+    <main class="fp-main">
+      <section class="fp-join" aria-label="How to respond">
+        <p>Scan to respond</p>
+        <div class="fp-qr"><img src="{% url 'form_qr_code' form.pk %}" alt="QR code that opens the form"></div>
+        <div class="fp-link">{{ public_url }}</div>
+        <div class="fp-count"><span id="fp-count">0</span><small>responses</small></div>
+      </section>
+      <section class="fp-stage" id="fp-stage" aria-live="polite"></section>
+    </main>
+
+    <footer class="fp-foot">
+      <button type="button" class="fp-btn" id="fp-prev">Previous</button>
+      <div class="fp-dots" id="fp-dots"></div>
+      <button type="button" class="fp-btn" id="fp-next">Next</button>
+    </footer>
+  </div>
+
+<script>
+(function () {
+  var URL = '{% url "form_live_data" form.pk %}';
+  var data = null, index = 0, auto = false, autoTimer = null, lastAdvance = Date.now();
+  var stage = document.getElementById('fp-stage');
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  function render() {
+    if (!data) return;
+    document.getElementById('fp-count').textContent = data.count;
+    var st = document.getElementById('fp-status');
+    st.textContent = data.accepting ? 'Accepting responses' : 'Not accepting responses';
+    st.className = 'fp-pill ' + (data.accepting ? 'is-live' : 'is-closed');
+    var qs = data.questions || [];
+    var dots = document.getElementById('fp-dots');
+    dots.innerHTML = qs.map(function (q, i) {
+      return '<button type="button" class="fp-dot" data-i="' + i + '" aria-label="Question ' + (i + 1) + '"' + (i === index ? ' aria-current="true"' : '') + '>' + (i + 1) + '</button>';
+    }).join('');
+    if (!qs.length) { stage.innerHTML = '<p class="fp-empty">This form has no questions yet.</p>'; return; }
+    if (index >= qs.length) index = 0;
+    var q = qs[index];
+    var html = '<div class="fp-eyebrow">Question ' + (index + 1) + ' of ' + qs.length + ' · ' + q.answered + ' answer' + (q.answered === 1 ? '' : 's') + '</div><h2>' + esc(q.title) + '</h2>';
+    if (q.kind === 'bars' || q.kind === 'scale') {
+      if (q.kind === 'scale') html += '<p class="fp-avg"><strong>' + q.avg + '</strong>average</p>';
+      html += '<div class="fp-bars">' + q.bars.map(function (b) {
+        return '<div><div class="fp-bar-label"><span>' + esc(b.label) + '</span><span>' + b.count + ' · ' + b.pct + '%</span></div><div class="fp-bar-track"><div class="fp-bar-fill" style="width:' + b.pct + '%"></div></div></div>';
+      }).join('') + '</div>';
+    } else if (q.kind === 'grid') {
+      html += '<table class="fp-grid"><thead><tr><th></th>' + q.columns.map(function (c) { return '<th scope="col">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        q.rows.map(function (r) { return '<tr><th scope="row">' + esc(r.label) + '</th>' + r.counts.map(function (n) { return '<td>' + n + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+    } else if (q.kind === 'files') {
+      html += '<p class="fp-empty">' + (q.count || 0) + ' file(s) uploaded. Open Responses to see them.</p>';
+    } else {
+      html += (q.texts && q.texts.length) ? '<ul class="fp-texts">' + q.texts.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '<p class="fp-empty">Answers will appear here.</p>';
+    }
+    stage.innerHTML = html;
+  }
+
+  function go(i) {
+    if (!data || !data.questions.length) return;
+    var n = data.questions.length;
+    index = (i + n) % n;
+    lastAdvance = Date.now();
+    render();
+  }
+
+  function load() {
+    fetch(URL, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { data = d; render(); })
+      .catch(function () { document.getElementById('fp-status').textContent = 'Connection lost. Retrying…'; });
+  }
+
+  document.getElementById('fp-prev').addEventListener('click', function () { go(index - 1); });
+  document.getElementById('fp-next').addEventListener('click', function () { go(index + 1); });
+  document.getElementById('fp-dots').addEventListener('click', function (e) { var b = e.target.closest('[data-i]'); if (b) go(+b.getAttribute('data-i')); });
+  document.getElementById('fp-full').addEventListener('click', function () {
+    if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+  });
+  document.getElementById('fp-auto').addEventListener('click', function () {
+    auto = !auto;
+    this.setAttribute('aria-pressed', auto ? 'true' : 'false');
+    this.textContent = 'Auto-advance: ' + (auto ? 'on' : 'off');
+    lastAdvance = Date.now();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(index + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(index - 1); }
+    else if (e.key === 'f' || e.key === 'F') document.getElementById('fp-full').click();
+  });
+  setInterval(function () { if (auto && Date.now() - lastAdvance > 10000) go(index + 1); }, 1000);
+  load();
+  setInterval(load, 3000);
+})();
+</script>
+</body>
+</html>

@@ -1,395 +1,356 @@
 {% extends "polls/base.html" %}
-{% load static %}
 {% block title %}{{ form.title }} · AgenticX Forms{% endblock %}
 
 {% block content %}
-{% if is_preview %}
-<div id="preview-mode-banner" style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;padding:12px 18px;margin:16px auto 0;max-width:720px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 8px rgba(245,158,11,0.15);">
-  <div style="display:flex;align-items:center;gap:8px;">
-    <span style="font-size:1.1rem;">👁️</span>
-    <div>
-      <strong style="color:#92400E;font-size:0.88rem;display:block;">Preview Mode</strong>
-      <span style="font-size:0.78rem;color:#B45309;">This is how respondents will view your form. Responses submitted in preview will not affect real data.</span>
+<div class="ff-shell ff-theme-{{ form.theme_preset }} ff-font-{{ form.font_style }}">
+  {% if is_preview %}
+    <div class="ff-banner" id="preview-mode-banner">
+      <div>
+        <strong>Preview</strong>
+        <span>This is what respondents see. Answers you send here are checked but not saved.</span>
+      </div>
+      <span class="ff-pill {% if form.status == 'published' %}is-live{% else %}is-draft{% endif %}">{% if form.is_accepting %}Accepting responses{% else %}Not accepting responses{% endif %}</span>
     </div>
-  </div>
-  <span style="font-size:0.75rem;padding:3px 8px;border-radius:6px;font-weight:700;{% if form.status == 'published' %}background:#D1FAE5;color:#065F46;{% else %}background:#FEE2E2;color:#991B1B;{% endif %}">
-    {% if form.status == 'published' %}● Live Form{% else %}● Draft / Unpublished{% endif %}
-  </span>
-</div>
-{% endif %}
-<div class="google-form-public-shell form-theme-{{ form.theme }}" style="max-width:720px;margin:20px auto 80px;padding:0 16px;">
-  <!-- Theme Header Color Strip -->
-  <div class="form-theme-strip" style="height:10px;border-radius:12px 12px 0 0;background:var(--theme-accent, #FFB020);"></div>
+  {% endif %}
+  {% if edit_resp %}
+    <div class="ff-banner is-info">
+      <div>
+        <strong>Editing your response</strong>
+        <span>Sent {{ edit_resp.submitted_at|date:"j M Y, H:i" }}. Change any answer and submit again.</span>
+      </div>
+    </div>
+  {% endif %}
 
-  <form id="public-form" method="post" action="{% url 'public_form_submit' form.share_code %}" enctype="multipart/form-data">
+  <form id="public-form" method="post" action="{% url 'public_form_submit' form.share_code %}" enctype="multipart/form-data" novalidate>
     {% csrf_token %}
     <input type="hidden" name="visited_sections" id="visited-sections-input" value="">
+    <input type="hidden" name="completion_seconds" id="completion-seconds" value="0">
+    {% if is_preview %}<input type="hidden" name="is_preview" value="1">{% endif %}
+    {% if edit_token %}<input type="hidden" name="edit_token" value="{{ edit_token }}">{% endif %}
 
-    <!-- Progress Bar (if enabled) -->
-    {% if form.show_progress_bar and form.sections.count > 1 %}
-      <div style="background:#E2E8F0;height:4px;width:100%;margin-bottom:20px;border-radius:2px;overflow:hidden;">
-        <div id="section-progress-bar" style="background:var(--theme-accent, #FFB020);height:100%;width:0%;transition:width 0.3s ease;"></div>
-      </div>
-    {% endif %}
-
-    <!-- Form Title Card -->
-    <div class="google-form-card" style="background:#FFFFFF;border-radius:0 0 12px 12px;border:1px solid #E2E8F0;border-top:none;padding:28px;box-shadow:0 4px 16px rgba(20,33,61,0.05);margin-bottom:20px;">
-      <h1 style="font-size:1.85rem;color:#14213D;font-weight:800;margin:0 0 10px;line-height:1.3;">{{ form.title }}</h1>
-      {% if form.description %}
-        <p style="font-size:0.95rem;color:#475569;margin:0 0 16px;line-height:1.6;white-space:pre-line;">{{ form.description }}</p>
-      {% endif %}
-
+    <div class="ff-card ff-head">
+      <div class="ff-strip" aria-hidden="true"></div>
+      <h1 class="ff-title">{{ form.title }}</h1>
+      {% if form.description %}<p class="ff-desc">{{ form.description }}</p>{% endif %}
       {% if form.collect_emails %}
-        <div style="border-top:1px solid #F1F5F9;padding-top:16px;margin-top:12px;">
-          <label for="respondent-email" style="display:block;font-size:0.85rem;color:#14213D;font-weight:700;margin-bottom:6px;">
-            Email <span style="color:#EF4444;">*</span>
-          </label>
-          <input type="email" name="respondent_email" id="respondent-email" required placeholder="your.email@example.com"
-                 style="width:100%;padding:10px 12px;border:1.5px solid #CBD5E1;border-radius:8px;font-size:0.95rem;box-sizing:border-box;">
+        <div class="ff-field">
+          <label for="respondent-email" class="ff-label">Your email <span class="ff-req" aria-hidden="true">*</span></label>
+          <div class="ff-iconbox">
+            <svg class="ff-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            <input type="email" name="respondent_email" id="respondent-email" required autocomplete="email" inputmode="email" placeholder="name@example.com" value="{{ edit_resp.respondent_email|default:'' }}">
+          </div>
+          <p class="ff-error" hidden></p>
         </div>
       {% endif %}
-
-      <div style="margin-top:12px;font-size:0.8rem;color:#EF4444;">* Indicates required question</div>
+      <p class="ff-req-note"><span class="ff-req">*</span> Required question</p>
+      {% if form.show_progress_bar and section_count > 1 %}
+        <div class="ff-progress" aria-hidden="true"><div id="section-progress-bar"></div></div>
+      {% endif %}
     </div>
 
-    <!-- SECTIONS CONTAINER -->
     <div id="form-sections-wrapper">
-      {% for sec in form.sections.all %}
-        <div class="form-section-page" id="section-page-{{ forloop.counter0 }}" data-section-id="{{ sec.pk }}" data-after-action="{{ sec.after_section_action }}" data-goto-section="{{ sec.goto_section_id|default:'' }}" {% if not forloop.first %}style="display:none;"{% endif %}>
-          {% if form.sections.count > 1 %}
-            <div class="google-form-card" style="background:#FFFFFF;border-radius:12px;border:1px solid #E2E8F0;padding:20px 28px;box-shadow:0 4px 16px rgba(20,33,61,0.05);margin-bottom:20px;">
-              <span style="font-size:0.75rem;font-weight:700;color:#64748B;text-transform:uppercase;">Section {{ forloop.counter }} of {{ form.sections.count }}</span>
-              <h2 style="font-size:1.35rem;color:#14213D;margin:4px 0 0;">{{ sec.title }}</h2>
-              {% if sec.description %}
-                <p style="font-size:0.9rem;color:#64748B;margin:8px 0 0;">{{ sec.description }}</p>
-              {% endif %}
+      {% for block in sections_ctx %}
+        {% with sec=block.sec %}
+        <section class="form-section-page" id="section-page-{{ forloop.counter0 }}" data-section-id="{{ sec.pk }}" data-after-action="{{ sec.after_section_action }}" data-goto-section="{{ sec.goto_section_id|default:'' }}" {% if not forloop.first %}hidden{% endif %} aria-label="Section {{ forloop.counter }}">
+          {% if section_count > 1 %}
+            <div class="ff-card ff-section-head">
+              <span class="ff-eyebrow">Section {{ forloop.counter }} of {{ section_count }}</span>
+              {% if sec.title %}<h2>{{ sec.title }}</h2>{% endif %}
+              {% if sec.description %}<p>{{ sec.description }}</p>{% endif %}
             </div>
           {% endif %}
 
-          <!-- Questions in this Section -->
-          {% for q in sec.questions.all %}
-            <div class="google-form-card question-item" data-question-id="{{ q.pk }}" style="background:#FFFFFF;border-radius:12px;border:1px solid #E2E8F0;padding:24px 28px;box-shadow:0 4px 16px rgba(20,33,61,0.05);margin-bottom:20px;">
-              <label class="question-label" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;font-size:1.05rem;font-weight:700;color:#14213D;margin-bottom:8px;line-height:1.4;">
-                <span>
-                  {{ q.title }}
-                  {% if q.is_required %}<span style="color:#EF4444;" title="Required">*</span>{% endif %}
-                </span>
-                {% if form.is_quiz and q.quiz_points > 0 %}
-                  <span class="question-points-badge" style="font-size:0.8rem;color:#92400E;background:#FEF3C7;padding:2px 8px;border-radius:12px;font-weight:600;white-space:nowrap;">{{ q.quiz_points }} pt{{ q.quiz_points|pluralize }}</span>
-                {% endif %}
-              </label>
+          {% for item in block.questions %}
+            {% with q=item.q ans=item.answer %}
+            {% if q.question_type == 'section_header' or q.question_type == 'text_card' %}
+              <div class="ff-card"><h3 class="ff-qtitle">{{ q.title }}</h3>{% if q.description %}<p class="ff-help">{{ q.description }}</p>{% endif %}</div>
+            {% elif q.question_type == 'image_card' %}
+              <div class="ff-card">{% if q.title %}<h3 class="ff-qtitle">{{ q.title }}</h3>{% endif %}{% if q.image_url %}<img class="ff-img" src="{{ q.image_url }}" alt="{{ q.title }}">{% endif %}</div>
+            {% else %}
+            <fieldset class="ff-card question-item" data-question-id="{{ q.pk }}" data-kind="{{ item.kind }}" data-type="{{ q.question_type }}"{% if q.required %} data-req="1"{% endif %}{% if q.min_selections %} data-min="{{ q.min_selections }}"{% endif %}{% if q.max_selections %} data-max="{{ q.max_selections }}"{% endif %}>
+              <legend class="ff-qtitle">
+                {{ q.title }}{% if q.required %} <span class="ff-req" title="Required">*</span>{% endif %}
+                {% if form.is_quiz and form.show_point_values and q.points > 0 %}<span class="ff-points">{{ q.points }} pt{{ q.points|pluralize }}</span>{% endif %}
+              </legend>
+              {% if q.description %}<p class="ff-help">{{ q.description }}</p>{% endif %}
 
-              {% if q.description %}
-                <p style="font-size:0.85rem;color:#64748B;margin:0 0 16px;">{{ q.description }}</p>
+              {% if item.kind == 'email' %}
+                <div class="ff-iconbox">
+                  <svg class="ff-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                  <input type="email" name="q_{{ q.pk }}" aria-label="{{ q.title }}" autocomplete="email" inputmode="email" placeholder="name@example.com" value="{{ ans.text|default:'' }}"{% if q.required %} required{% endif %}>
+                </div>
+              {% elif item.kind == 'phone' %}
+                <div class="ff-iconbox">
+                  <svg class="ff-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3h3l1.5 4.5-2 1.3a12 12 0 0 0 6.1 6.1l1.3-2 4.5 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                  <input type="tel" name="q_{{ q.pk }}" aria-label="{{ q.title }}" autocomplete="tel" inputmode="tel" placeholder="+91 98765 43210" pattern="\+?[0-9 ()\-.]{6,24}" value="{{ ans.text|default:'' }}"{% if q.required %} required{% endif %}>
+                </div>
+              {% elif item.kind == 'url' %}
+                <div class="ff-iconbox">
+                  <svg class="ff-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                  <input type="url" name="q_{{ q.pk }}" aria-label="{{ q.title }}" inputmode="url" placeholder="https://" value="{{ ans.text|default:'' }}"{% if q.required %} required{% endif %}>
+                </div>
+              {% elif item.kind == 'number' %}
+                <div class="ff-iconbox">
+                  <span class="ff-ico ff-ico-text" aria-hidden="true">#</span>
+                  <input type="text" name="q_{{ q.pk }}" aria-label="{{ q.title }}" inputmode="decimal" placeholder="Number" pattern="-?[0-9]+([.,][0-9]+)?" value="{{ ans.text|default:'' }}"{% if q.required %} required{% endif %}>
+                </div>
+              {% elif q.question_type == 'short_answer' %}
+                <input class="ff-input" type="text" name="q_{{ q.pk }}" aria-label="{{ q.title }}" placeholder="Your answer" value="{{ ans.text|default:'' }}"{% if q.min_length %} minlength="{{ q.min_length }}"{% endif %}{% if q.max_length %} maxlength="{{ q.max_length }}"{% endif %}{% if q.required %} required{% endif %}>
+              {% elif q.question_type == 'paragraph' %}
+                <textarea class="ff-input ff-textarea" name="q_{{ q.pk }}" aria-label="{{ q.title }}" rows="3" placeholder="Your answer"{% if q.min_length %} minlength="{{ q.min_length }}"{% endif %}{% if q.max_length %} maxlength="{{ q.max_length }}"{% endif %}{% if q.required %} required{% endif %}>{{ ans.text|default:'' }}</textarea>
+
+              {% elif q.question_type == 'multiple_choice' %}
+                <div class="ff-choices">
+                  {% for opt in item.options %}
+                    <label class="ff-choice"><input type="radio" name="q_{{ q.pk }}" value="{{ opt.pk }}" data-goto="{{ opt.go_to_section_id|default:'' }}"{% if opt.pk in ans.selected %} checked{% endif %}{% if q.required %} required{% endif %}><span>{{ opt.text }}</span></label>
+                  {% endfor %}
+                  {% if q.has_other_option %}
+                    <label class="ff-choice ff-other"><input type="radio" name="q_{{ q.pk }}" value="__other__" data-other-toggle{% if ans.other %} checked{% endif %}><span>Other:</span>
+                      <input class="ff-input ff-other-text" type="text" name="q_{{ q.pk }}_other" aria-label="Other answer for {{ q.title }}" value="{{ ans.other|default:'' }}" maxlength="255"></label>
+                  {% endif %}
+                </div>
+                {% if not q.required %}<button type="button" class="ff-clear" data-clear="q_{{ q.pk }}">Clear selection</button>{% endif %}
+
+              {% elif q.question_type == 'checkboxes' %}
+                <div class="ff-choices">
+                  {% for opt in item.options %}
+                    <label class="ff-choice"><input type="checkbox" name="q_{{ q.pk }}" value="{{ opt.pk }}"{% if opt.pk in ans.selected %} checked{% endif %}><span>{{ opt.text }}</span></label>
+                  {% endfor %}
+                  {% if q.has_other_option %}
+                    <label class="ff-choice ff-other"><input type="checkbox" name="q_{{ q.pk }}" value="__other__" data-other-toggle{% if ans.other %} checked{% endif %}><span>Other:</span>
+                      <input class="ff-input ff-other-text" type="text" name="q_{{ q.pk }}_other" aria-label="Other answer for {{ q.title }}" value="{{ ans.other|default:'' }}" maxlength="255"></label>
+                  {% endif %}
+                </div>
+                {% if q.min_selections or q.max_selections %}<p class="ff-help">{% if q.min_selections %}Select at least {{ q.min_selections }}.{% endif %} {% if q.max_selections %}Select at most {{ q.max_selections }}.{% endif %}</p>{% endif %}
+
+              {% elif q.question_type == 'dropdown' %}
+                <select class="ff-input ff-select" name="q_{{ q.pk }}" aria-label="{{ q.title }}"{% if q.required %} required{% endif %}>
+                  <option value="">Choose</option>
+                  {% for opt in item.options %}
+                    <option value="{{ opt.pk }}" data-goto="{{ opt.go_to_section_id|default:'' }}"{% if opt.pk in ans.selected %} selected{% endif %}>{{ opt.text }}</option>
+                  {% endfor %}
+                  {% if q.has_other_option %}<option value="__other__" data-other-toggle{% if ans.other %} selected{% endif %}>Other</option>{% endif %}
+                </select>
+                {% if q.has_other_option %}<input class="ff-input ff-other-text ff-other-below" type="text" name="q_{{ q.pk }}_other" aria-label="Other answer for {{ q.title }}" placeholder="Type your answer" value="{{ ans.other|default:'' }}" maxlength="255">{% endif %}
+
+              {% elif q.question_type == 'linear_scale' %}
+                <div class="ff-scale">
+                  {% if q.scale_min_label %}<span class="ff-scale-label">{{ q.scale_min_label }}</span>{% endif %}
+                  <div class="ff-scale-row">
+                    {% for n in item.scale_values %}
+                      <label class="ff-scale-pt"><span>{{ n }}</span><input type="radio" name="q_{{ q.pk }}" value="{{ n }}"{% if ans.scale == n %} checked{% endif %}{% if q.required %} required{% endif %}></label>
+                    {% endfor %}
+                  </div>
+                  {% if q.scale_max_label %}<span class="ff-scale-label">{{ q.scale_max_label }}</span>{% endif %}
+                </div>
+
+              {% elif q.question_type == 'mc_grid' or q.question_type == 'checkbox_grid' %}
+                <div class="ff-grid-wrap">
+                  <table class="ff-grid">
+                    <thead><tr><th scope="col"><span class="sr-only">Row</span></th>{% for col in item.columns %}<th scope="col">{{ col.text }}</th>{% endfor %}</tr></thead>
+                    <tbody>
+                      {% for r in item.rows %}
+                        <tr data-grid-row>
+                          <th scope="row">{{ r.row.text }}</th>
+                          {% for col in item.columns %}
+                            <td><input type="{% if q.question_type == 'mc_grid' %}radio{% else %}checkbox{% endif %}" name="q_{{ q.pk }}_row_{{ r.row.pk }}" value="{{ col.pk }}" aria-label="{{ r.row.text }}: {{ col.text }}"{% if col.pk|stringformat:'s' in r.chosen %} checked{% endif %}></td>
+                          {% endfor %}
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+
+              {% elif q.question_type == 'date' %}
+                <input class="ff-input ff-narrow" type="date" name="q_{{ q.pk }}" aria-label="{{ q.title }}" value="{{ ans.text|default:'' }}"{% if q.required %} required{% endif %}>
+              {% elif q.question_type == 'time' %}
+                <input class="ff-input ff-narrow" type="time" name="q_{{ q.pk }}" aria-label="{{ q.title }}" value="{{ ans.text|default:'' }}"{% if q.required %} required{% endif %}>
+              {% elif q.question_type == 'file_upload' %}
+                <div class="ff-file">
+                  <input type="file" name="q_{{ q.pk }}" aria-label="{{ q.title }}" accept="{{ item.accept }}"{% if q.required and not ans.file %} required{% endif %}>
+                  <span class="ff-help">Allowed: {{ q.allowed_file_types }}. Up to {{ q.max_file_size_mb }} MB.{% if ans.file %} Current file: {{ ans.file }} (kept unless you choose a new one).{% endif %}</span>
+                </div>
               {% endif %}
-
-              <div class="question-input-area" style="margin-top:12px;">
-                <!-- 1. Short Answer -->
-                {% if q.question_type == 'short_answer' %}
-                  <input type="text" name="q_{{ q.pk }}" {% if q.is_required %}required{% endif %} placeholder="Your answer"
-                         style="width:100%;max-width:400px;padding:8px 0;border:none;border-bottom:1.5px solid #CBD5E1;font-size:0.95rem;outline:none;"
-                         onfocus="this.style.borderBottomColor='#FFB020';" onblur="this.style.borderBottomColor='#CBD5E1';">
-
-                <!-- 2. Paragraph -->
-                {% elif q.question_type == 'paragraph' %}
-                  <textarea name="q_{{ q.pk }}" {% if q.is_required %}required{% endif %} rows="3" placeholder="Your answer"
-                            style="width:100%;padding:10px 12px;border:1.5px solid #CBD5E1;border-radius:8px;font-size:0.95rem;font-family:inherit;outline:none;box-sizing:border-box;"
-                            onfocus="this.style.borderColor='#FFB020';" onblur="this.style.borderColor='#CBD5E1';"></textarea>
-
-                <!-- 3. Multiple Choice -->
-                {% elif q.question_type == 'multiple_choice' %}
-                  <div style="display:flex;flex-direction:column;gap:8px;">
-                    {% for opt in q.options.all %}
-                      <label style="display:flex;align-items:center;gap:12px;cursor:pointer;padding:8px 12px;border-radius:8px;font-size:0.95rem;color:#14213D;border:1.5px solid transparent;transition:all .15s ease;"
-                             onmouseover="this.style.background='rgba(255,176,32,0.08)';"
-                             onmouseout="this.style.background='transparent';">
-                        <input type="radio" name="q_{{ q.pk }}" value="{{ opt.pk }}" data-goto="{% if opt.go_to_section %}{{ opt.go_to_section.pk }}{% endif %}" {% if q.is_required %}required{% endif %}
-                               style="width:20px;height:20px;min-width:20px;accent-color:#FFB020;cursor:pointer;display:inline-block;vertical-align:middle;margin:0;">
-                        <span style="font-weight:600;">{{ opt.text }}</span>
-                      </label>
-                    {% endfor %}
-                  </div>
-
-                <!-- 4. Checkboxes -->
-                {% elif q.question_type == 'checkboxes' %}
-                  <div style="display:flex;flex-direction:column;gap:12px;">
-                    {% for opt in q.options.all %}
-                      <label style="display:flex;align-items:center;gap:12px;cursor:pointer;font-size:0.95rem;color:#14213D;">
-                        <input type="checkbox" name="q_{{ q.pk }}" value="{{ opt.pk }}" style="width:18px;height:18px;accent-color:#FFB020;">
-                        <span>{{ opt.text }}</span>
-                      </label>
-                    {% endfor %}
-                  </div>
-
-                <!-- 5. Dropdown -->
-                {% elif q.question_type == 'dropdown' %}
-                  <select name="q_{{ q.pk }}" {% if q.is_required %}required{% endif %} style="width:100%;max-width:320px;padding:10px 12px;border:1.5px solid #CBD5E1;border-radius:8px;font-size:0.95rem;background:#FFFFFF;color:#14213D;">
-                    <option value="">Choose an option…</option>
-                    {% for opt in q.options.all %}
-                      <option value="{{ opt.pk }}">{{ opt.text }}</option>
-                    {% endfor %}
-                  </select>
-
-                <!-- 6. Linear Scale -->
-                {% elif q.question_type == 'linear_scale' %}
-                  <div style="display:flex;flex-direction:column;gap:8px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 8px;gap:8px;overflow-x:auto;">
-                      {% if q.scale_min_label %}
-                        <span style="font-size:0.8rem;color:#64748B;max-width:80px;text-align:center;">{{ q.scale_min_label }}</span>
-                      {% endif %}
-                      <div style="display:flex;gap:16px;align-items:center;justify-content:center;flex:1;">
-                        {% for i in "1234567890"|make_list %}
-                          {% if forloop.counter >= q.scale_min and forloop.counter <= q.scale_max %}
-                            <label style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;">
-                              <span style="font-size:0.85rem;color:#64748B;font-weight:600;">{{ forloop.counter }}</span>
-                              <input type="radio" name="q_{{ q.pk }}" value="{{ forloop.counter }}" {% if q.is_required %}required{% endif %} style="width:20px;height:20px;accent-color:#FFB020;">
-                            </label>
-                          {% endif %}
-                        {% endfor %}
-                      </div>
-                      {% if q.scale_max_label %}
-                        <span style="font-size:0.8rem;color:#64748B;max-width:80px;text-align:center;">{{ q.scale_max_label }}</span>
-                      {% endif %}
-                    </div>
-                  </div>
-
-                <!-- 7. Multiple Choice Grid -->
-                {% elif q.question_type == 'multiple_choice_grid' %}
-                  <div style="overflow-x:auto;">
-                    <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
-                      <thead>
-                        <tr>
-                          <th style="padding:8px;border-bottom:1px solid #E2E8F0;text-align:left;"></th>
-                          {% for col in q.grid_columns.all %}
-                            <th style="padding:8px;border-bottom:1px solid #E2E8F0;text-align:center;color:#64748B;">{{ col.text }}</th>
-                          {% endfor %}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {% for row in q.grid_rows.all %}
-                          <tr style="border-bottom:1px solid #F1F5F9;">
-                            <td style="padding:10px 8px;font-weight:600;color:#14213D;">{{ row.text }}</td>
-                            {% for col in q.grid_columns.all %}
-                              <td style="padding:10px 8px;text-align:center;">
-                                <input type="radio" name="q_{{ q.pk }}_row_{{ row.pk }}" value="{{ col.pk }}" {% if q.is_required %}required{% endif %} style="accent-color:#FFB020;width:18px;height:18px;">
-                              </td>
-                            {% endfor %}
-                          </tr>
-                        {% endfor %}
-                      </tbody>
-                    </table>
-                  </div>
-
-                <!-- 8. Checkbox Grid -->
-                {% elif q.question_type == 'checkbox_grid' %}
-                  <div style="overflow-x:auto;">
-                    <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
-                      <thead>
-                        <tr>
-                          <th style="padding:8px;border-bottom:1px solid #E2E8F0;text-align:left;"></th>
-                          {% for col in q.grid_columns.all %}
-                            <th style="padding:8px;border-bottom:1px solid #E2E8F0;text-align:center;color:#64748B;">{{ col.text }}</th>
-                          {% endfor %}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {% for row in q.grid_rows.all %}
-                          <tr style="border-bottom:1px solid #F1F5F9;">
-                            <td style="padding:10px 8px;font-weight:600;color:#14213D;">{{ row.text }}</td>
-                            {% for col in q.grid_columns.all %}
-                              <td style="padding:10px 8px;text-align:center;">
-                                <input type="checkbox" name="q_{{ q.pk }}_row_{{ row.pk }}" value="{{ col.pk }}" style="accent-color:#FFB020;width:18px;height:18px;">
-                              </td>
-                            {% endfor %}
-                          </tr>
-                        {% endfor %}
-                      </tbody>
-                    </table>
-                  </div>
-
-                <!-- 9. Date -->
-                {% elif q.question_type == 'date' %}
-                  <input type="date" name="q_{{ q.pk }}" {% if q.is_required %}required{% endif %}
-                         style="padding:10px 12px;border:1.5px solid #CBD5E1;border-radius:8px;font-size:0.95rem;">
-
-                <!-- 10. Time -->
-                {% elif q.question_type == 'time' %}
-                  <input type="time" name="q_{{ q.pk }}" {% if q.is_required %}required{% endif %}
-                         style="padding:10px 12px;border:1.5px solid #CBD5E1;border-radius:8px;font-size:0.95rem;">
-
-                <!-- 11. File Upload -->
-                {% elif q.question_type == 'file_upload' %}
-                  <div style="border:1.5px dashed #CBD5E1;border-radius:8px;padding:16px;background:#F8FAFC;">
-                    <input type="file" name="q_{{ q.pk }}" {% if q.is_required %}required{% endif %} accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
-                           style="font-size:0.9rem;color:#475569;">
-                    <span style="display:block;font-size:0.75rem;color:#94A3B8;margin-top:6px;">Supported files: PDF, DOCX, PNG, JPG (Max 10MB)</span>
-                  </div>
-                {% endif %}
-              </div>
-            </div>
+              <p class="ff-error" hidden></p>
+            </fieldset>
+            {% endif %}
+            {% endwith %}
           {% endfor %}
 
-          <!-- Section Navigation Buttons -->
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:24px;">
+          <div class="ff-nav">
             {% if not forloop.first %}
-              <button type="button" class="btn secondary" onclick="navigateSection({{ forloop.counter0 }}, -1)">
-                ← Back
-              </button>
-            {% else %}
-              <div></div>
-            {% endif %}
-
+              <button type="button" class="btn secondary" data-nav="back">Back</button>
+            {% else %}<span></span>{% endif %}
             {% if forloop.last or sec.after_section_action == 'submit' %}
-              <button type="submit" class="btn submit-section-btn" style="padding:10px 28px;font-size:1rem;">
-                Submit Form
-              </button>
+              <button type="submit" class="btn submit-section-btn" data-submit>{% if edit_resp %}Save changes{% else %}Submit{% endif %}</button>
             {% else %}
-              <button type="button" class="btn" onclick="navigateSection({{ forloop.counter0 }}, 1)">
-                Next →
-              </button>
+              <button type="button" class="btn" data-nav="next">Next</button>
             {% endif %}
           </div>
-        </div>
+        </section>
+        {% endwith %}
       {% endfor %}
     </div>
   </form>
 </div>
 
-<style>
-/* Scoped Form Themes */
-.form-theme-classic_linen { --theme-accent: #FFB020; }
-.form-theme-navy_professional { --theme-accent: #14213D; }
-.form-theme-amber_minimal { --theme-accent: #F59E0B; }
-.form-theme-teal_modern { --theme-accent: #0D9488; }
-.form-theme-purple_creative { --theme-accent: #8B5CF6; }
-
-.google-form-public-shell .btn {
-  background: var(--theme-accent, #FFB020);
-  color: #14213D;
-  border: none;
-}
-.form-theme-navy_professional .btn {
-  color: #FFFFFF;
-}
-.form-theme-teal_modern .btn, .form-theme-purple_creative .btn {
-  color: #FFFFFF;
-}
-</style>
-
 <script>
-let currentSectionIdx = 0;
-const totalSections = {{ form.sections.count }};
-const sectionHistory = [0];
+(function () {
+  var formEl = document.getElementById('public-form');
+  var pages = Array.prototype.slice.call(document.querySelectorAll('.form-section-page'));
+  var history = [0];
+  var current = 0;
+  var started = Date.now();
+  var PHONE = /^\+?[0-9 ()\-.]{6,24}$/;
+  var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-// Tag all originally required inputs inside section pages so hidden sections don't block HTML5 submit
-document.querySelectorAll('.form-section-page [required]').forEach(el => {
-  el.setAttribute('data-required', '1');
-});
-
-function syncSectionState() {
-  document.querySelectorAll('.form-section-page').forEach((page, idx) => {
-    const isActive = (idx === currentSectionIdx);
-    page.querySelectorAll('[data-required="1"]').forEach(el => {
-      el.required = isActive;
-    });
-  });
-
-  const visitedInput = document.getElementById('visited-sections-input');
-  if (visitedInput) {
-    const ids = sectionHistory
-      .map(idx => {
-        const el = document.getElementById('section-page-' + idx);
-        return el ? el.getAttribute('data-section-id') : null;
-      })
-      .filter(Boolean);
-    visitedInput.value = Array.from(new Set(ids)).join(',');
+  function show(idx) {
+    pages.forEach(function (p, i) { p.hidden = i !== idx; });
+    current = idx;
+    var bar = document.getElementById('section-progress-bar');
+    if (bar) bar.style.width = Math.round((idx + 1) / pages.length * 100) + '%';
+    var ids = history.map(function (i) { return pages[i].getAttribute('data-section-id'); });
+    document.getElementById('visited-sections-input').value = Array.from(new Set(ids)).join(',');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-}
 
-function updateProgress() {
-  const bar = document.getElementById('section-progress-bar');
-  if (bar && totalSections > 1) {
-    const pct = Math.round(((currentSectionIdx + 1) / totalSections) * 100);
-    bar.style.width = pct + '%';
+  function setError(box, msg) {
+    var err = box.querySelector('.ff-error');
+    if (!err) return;
+    err.textContent = msg || '';
+    err.hidden = !msg;
+    box.classList.toggle('has-error', !!msg);
   }
-}
 
-function findSectionIndexById(secId) {
-  if (!secId) return null;
-  const targetPage = document.querySelector(`.form-section-page[data-section-id="${secId}"]`);
-  if (!targetPage) return null;
-  const targetIdParts = targetPage.id.split('-');
-  const parsed = parseInt(targetIdParts[targetIdParts.length - 1], 10);
-  return isNaN(parsed) ? null : parsed;
-}
+  function digits(v) { return v.replace(/\D/g, '').length; }
 
-function navigateSection(fromIdx, dir) {
-  const currentSection = document.getElementById('section-page-' + fromIdx);
-
-  // If going forward, validate required fields in this section
-  if (dir === 1) {
-    const requiredInputs = currentSection.querySelectorAll('[required]');
-    for (let input of requiredInputs) {
-      if (!input.checkValidity()) {
-        input.reportValidity();
-        return;
+  function checkQuestion(box) {
+    var kind = box.getAttribute('data-kind');
+    var type = box.getAttribute('data-type');
+    var req = box.hasAttribute('data-req');
+    var msg = '';
+    var named = box.querySelectorAll('[name]');
+    if (type === 'checkboxes') {
+      var n = box.querySelectorAll('input[type=checkbox]:checked').length;
+      var min = parseInt(box.getAttribute('data-min') || '0', 10);
+      var max = parseInt(box.getAttribute('data-max') || '0', 10);
+      if (req && !n) msg = 'Select at least one option.';
+      else if (n && min && n < min) msg = 'Select at least ' + min + ' options.';
+      else if (max && n > max) msg = 'Select at most ' + max + ' options.';
+    } else if (type === 'multiple_choice' || type === 'linear_scale') {
+      if (req && !box.querySelector('input[type=radio]:checked')) msg = 'Choose an answer.';
+    } else if (type === 'mc_grid' || type === 'checkbox_grid') {
+      if (req) {
+        var rows = box.querySelectorAll('[data-grid-row]');
+        for (var r = 0; r < rows.length; r++) {
+          if (!rows[r].querySelector('input:checked')) { msg = 'Answer every row.'; break; }
+        }
+      }
+    } else {
+      var field = box.querySelector('input:not([type=radio]):not([type=checkbox]):not(.ff-other-text), textarea, select');
+      if (field) {
+        var v = (field.value || '').trim();
+        if (req && !v && !(field.type === 'file' && !field.required)) msg = 'This question is required.';
+        else if (v && kind === 'email' && !EMAIL.test(v)) msg = 'Enter a valid email address, like name@example.com.';
+        else if (v && kind === 'phone' && (!PHONE.test(v) || digits(v) < 7 || digits(v) > 15)) msg = 'Enter a valid phone number (7 to 15 digits, may start with +).';
+        else if (v && kind === 'number' && isNaN(Number(v.replace(',', '.')))) msg = 'Enter a number.';
+        else if (v && kind === 'url' && !/^https?:\/\/\S+\.\S+/.test(v)) msg = 'Enter a link starting with http:// or https://.';
+        else if (v && field.minLength > 0 && v.length < field.minLength) msg = 'Use at least ' + field.minLength + ' characters.';
       }
     }
+    var other = box.querySelector('[data-other-toggle]');
+    if (!msg && other && (other.checked || other.selected)) {
+      var otherText = box.querySelector('.ff-other-text');
+      if (otherText && !otherText.value.trim()) msg = "Type your 'Other' answer.";
+    }
+    setError(box, msg);
+    return !msg;
+  }
 
-    // Check branching on selected radio option first, then section-level goto_section
-    let targetSectionIdx = fromIdx + 1;
-    let branched = false;
-    const selectedRadios = currentSection.querySelectorAll('input[type="radio"]:checked');
-    selectedRadios.forEach(r => {
-      const gotoSecId = r.getAttribute('data-goto');
-      const idx = findSectionIndexById(gotoSecId);
-      if (idx !== null) {
-        targetSectionIdx = idx;
-        branched = true;
-      }
+  function checkPage(page) {
+    var firstBad = null;
+    page.querySelectorAll('.question-item').forEach(function (box) {
+      if (!checkQuestion(box) && !firstBad) firstBad = box;
     });
-
-    if (!branched && currentSection.getAttribute('data-after-action') === 'goto') {
-      const secGotoId = currentSection.getAttribute('data-goto-section');
-      const idx = findSectionIndexById(secGotoId);
-      if (idx !== null) {
-        targetSectionIdx = idx;
+    if (page === pages[0]) {
+      var emailBox = document.getElementById('respondent-email');
+      if (emailBox) {
+        var ok = EMAIL.test(emailBox.value.trim());
+        var wrap = emailBox.closest('.ff-field');
+        setError(wrap, ok ? '' : 'Enter a valid email address.');
+        if (!ok && !firstBad) firstBad = wrap;
       }
     }
-
-    const nextSection = document.getElementById('section-page-' + targetSectionIdx);
-    if (!nextSection) return;
-
-    currentSection.style.display = 'none';
-    currentSectionIdx = targetSectionIdx;
-    sectionHistory.push(currentSectionIdx);
-    nextSection.style.display = 'block';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    syncSectionState();
-    updateProgress();
-  } else {
-    // Going back
-    if (sectionHistory.length > 1) sectionHistory.pop();
-    const prevIdx = sectionHistory[sectionHistory.length - 1] || 0;
-    currentSection.style.display = 'none';
-    currentSectionIdx = prevIdx;
-    document.getElementById('section-page-' + currentSectionIdx).style.display = 'block';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    syncSectionState();
-    updateProgress();
+    if (firstBad) {
+      firstBad.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      var f = firstBad.querySelector('input, textarea, select');
+      if (f) f.focus({ preventScroll: true });
+      return false;
+    }
+    return true;
   }
-}
 
-// Submission Handler: prevent double-clicks
-document.getElementById('public-form').addEventListener('submit', function() {
-  syncSectionState();
-  document.querySelectorAll('.submit-section-btn').forEach(btn => {
-    btn.disabled = true;
-    btn.textContent = 'Submitting response…';
+  function sectionIndex(id) {
+    if (!id) return null;
+    for (var i = 0; i < pages.length; i++) if (pages[i].getAttribute('data-section-id') === String(id)) return i;
+    return null;
+  }
+
+  function nextIndex(page, idx) {
+    var target = null;
+    page.querySelectorAll('input[type=radio][data-goto]:checked, select option[data-goto]:checked').forEach(function (el) {
+      var t = sectionIndex(el.getAttribute('data-goto'));
+      if (t !== null) target = t;
+    });
+    if (target !== null) return target;
+    if (page.getAttribute('data-after-action') === 'goto') {
+      var g = sectionIndex(page.getAttribute('data-goto-section'));
+      if (g !== null) return g;
+    }
+    return idx + 1;
+  }
+
+  formEl.addEventListener('click', function (e) {
+    var nav = e.target.closest('[data-nav]');
+    if (nav) {
+      var page = pages[current];
+      if (nav.getAttribute('data-nav') === 'next') {
+        if (!checkPage(page)) return;
+        var to = nextIndex(page, current);
+        if (to >= pages.length || history.indexOf(to) !== -1) return;
+        history.push(to);
+        show(to);
+      } else {
+        if (history.length > 1) history.pop();
+        show(history[history.length - 1]);
+      }
+    }
+    var clear = e.target.closest('[data-clear]');
+    if (clear) {
+      formEl.querySelectorAll('[name="' + clear.getAttribute('data-clear') + '"]').forEach(function (r) { r.checked = false; });
+    }
   });
-});
 
-syncSectionState();
-updateProgress();
+  formEl.addEventListener('input', function (e) {
+    var box = e.target.closest('.question-item');
+    if (e.target.classList.contains('ff-other-text') && e.target.value) {
+      var toggle = box && box.querySelector('[data-other-toggle]');
+      if (toggle && 'checked' in toggle && toggle.type !== undefined && toggle.tagName === 'INPUT') toggle.checked = true;
+    }
+    if (box && box.classList.contains('has-error')) checkQuestion(box);
+  });
+  formEl.addEventListener('change', function (e) {
+    var box = e.target.closest('.question-item');
+    if (box && box.classList.contains('has-error')) checkQuestion(box);
+  });
+
+  formEl.addEventListener('submit', function (e) {
+    if (!checkPage(pages[current])) { e.preventDefault(); return; }
+    document.getElementById('completion-seconds').value = Math.round((Date.now() - started) / 1000);
+    formEl.querySelectorAll('[data-submit]').forEach(function (b) { b.disabled = true; b.textContent = 'Sending…'; });
+  });
+
+  show(0);
+})();
 </script>
 {% endblock %}

@@ -138,24 +138,21 @@
             <span class="badge {% if f.status == 'published' %}ok{% endif %}">{{ f.get_status_display }}</span>
             {% if f.is_quiz %}<span class="badge gold">Quiz</span>{% endif %}
           </td>
-          <td data-label="Responses"><a href="{% url 'form_responses_view' f.pk %}" title="View responses">{{ f.responses.count }}</a></td>
+          <td data-label="Responses"><a href="{% url 'form_responses_view' f.pk %}" title="View responses">{{ f.response_count }}</a></td>
           <td data-label="Modified">{{ f.updated_at|date:"j M Y" }}</td>
           <td><div class="cell-actions form-card-actions">
             <a href="{% url 'form_editor' f.pk %}" class="btn secondary btn-navy small">Edit</a>
-            <form method="post" action="{% url 'form_toggle_publish' f.pk %}">
-              {% csrf_token %}
-              <input type="hidden" name="next" value="{{ request.get_full_path }}">
-              {% if f.status == 'published' %}
-                <button type="submit" class="btn secondary small" title="Published. Click to switch to Draft.">Unpublish</button>
-              {% else %}
-                <button type="submit" class="btn secondary small" title="Click to publish">Publish</button>
-              {% endif %}
-            </form>
-            <a href="{% url 'public_form_view' f.share_code %}" target="_blank" rel="noopener" class="btn secondary small">Preview</a>
-            <button type="button" class="btn secondary small" onclick="openShareModal('{{ f.title|escapejs }}', '{{ request.scheme }}://{{ request.get_host }}{% url 'public_form_view' f.share_code %}');">Share</button>
             <div class="row-menu-wrap">
-              <button type="button" class="btn secondary small" onclick="toggleMenu('menu-{{ f.pk }}', event)" aria-haspopup="true" aria-label="More options for {{ f.title }}">More</button>
+              <button type="button" class="btn secondary small" onclick="toggleMenu('menu-{{ f.pk }}', event)" aria-haspopup="true" aria-label="More options for {{ f.title }}" title="More options" style="padding:0 10px;">⋮</button>
               <div id="menu-{{ f.pk }}" class="form-card-menu" role="menu">
+                <a role="menuitem" href="{% url 'public_form_view' f.share_code %}?preview=1" target="_blank" rel="noopener">Preview</a>
+                <button type="button" role="menuitem" onclick="openShareModal('{{ f.title|escapejs }}', '{{ request.scheme }}://{{ request.get_host }}{% url 'public_form_view' f.share_code %}');">Share</button>
+                <form method="post" action="{% url 'form_toggle_publish' f.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit" role="menuitem">{% if f.status == 'published' %}Unpublish{% else %}Publish{% endif %}</button>
+                </form>
+                <a role="menuitem" href="{% url 'form_present' f.pk %}" target="_blank" rel="noopener">Present live</a>
                 <button type="button" role="menuitem" onclick="openRenameModal({{ f.pk }}, '{{ f.title|escapejs }}')">Rename</button>
                 <form method="post" action="{% url 'form_duplicate' f.pk %}">{% csrf_token %}<button type="submit" role="menuitem">Duplicate</button></form>
                 <form method="post" action="{% url 'form_toggle_archive' f.pk %}">{% csrf_token %}<button type="submit" role="menuitem">{% if f.status == 'archived' %}Restore{% else %}Archive{% endif %}</button></form>

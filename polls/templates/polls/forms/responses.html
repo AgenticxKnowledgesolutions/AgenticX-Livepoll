@@ -1,360 +1,258 @@
 {% extends "polls/base.html" %}
-{% load static %}
-{% block title %}Responses · {{ form.title }} · AgenticX Forms{% endblock %}
+{% block title %}Responses · {{ form.title }} · AgenticX Polls{% endblock %}
 
 {% block content %}
-<div class="google-form-responses-shell" style="max-width:920px;margin:0 auto;padding-bottom:100px;">
-  <!-- TOP BAR -->
-  <div class="resp-topbar" style="background:#FFFFFF;border-bottom:1px solid #E2E8F0;padding:16px 20px;margin:-16px -16px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
-    <div>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <a href="{% url 'form_editor' form.pk %}" style="text-decoration:none;color:#64748B;font-size:1.1rem;" title="Back to Editor">←</a>
-        <h1 style="font-size:1.4rem;color:#14213D;font-weight:800;margin:0;">{{ form.title }}</h1>
+<div class="fr-shell">
+  <div class="fr-top">
+    <div class="fr-top-title">
+      <a href="{% url 'form_editor' form.pk %}" class="fe-back">← Editor</a>
+      <div>
+        <h1>{{ form.title }}</h1>
+        <p class="fe-muted">{{ total_responses }} response{{ total_responses|pluralize }}</p>
       </div>
-      <span style="font-size:0.85rem;color:#64748B;margin-left:26px;">{{ total_responses }} response{{ total_responses|pluralize }} recorded</span>
     </div>
-
-    <!-- Actions: Accepting Toggle, Export CSV, Delete All -->
-    <div class="resp-topbar-actions" style="display:flex;align-items:center;gap:12px;">
-      <!-- Accepting Responses Toggle -->
-      <form method="post" action="{% url 'form_update_settings_api' form.pk %}" id="accepting-form" style="display:flex;align-items:center;gap:8px;margin:0;">
-        {% csrf_token %}
-        <label style="display:flex;align-items:center;gap:6px;font-size:0.85rem;color:#14213D;font-weight:600;cursor:pointer;">
-          <input type="checkbox" name="is_accepting_responses" {% if form.is_accepting_responses %}checked{% endif %} onchange="toggleAccepting(this.checked)" style="width:18px;height:18px;accent-color:#0D9488;">
-          Accepting responses
-        </label>
-      </form>
-
-      <div style="display:flex;align-items:center;gap:6px;">
-        <a href="{% url 'form_export_csv' form.pk %}" class="btn secondary small" style="padding:6px 10px;font-size:0.82rem;" title="Download CSV">
-          📊 CSV
-        </a>
-        <a href="{% url 'form_export_excel' form.pk %}" class="btn secondary small" style="padding:6px 10px;font-size:0.82rem;" title="Download Excel">
-          📗 Excel
-        </a>
-        <button type="button" onclick="window.print()" class="btn secondary small" style="padding:6px 10px;font-size:0.82rem;" title="Print or Save as PDF">
-          🖨️ PDF / Print
-        </button>
-      </div>
-
+    <div class="fr-actions">
+      <label class="fe-switch fr-accepting">
+        <input type="checkbox" id="accepting-toggle" name="accepting_responses" {% if form.accepting_responses %}checked{% endif %}>
+        <span>Accepting responses</span>
+      </label>
+      <span id="accepting-note" class="fr-note" {% if form.is_accepting or not form.accepting_responses %}hidden{% endif %}>Closed by status, deadline or response limit. Check Settings.</span>
+      <a href="{% url 'form_present' form.pk %}" target="_blank" rel="noopener" class="btn small">Present live</a>
+      <a href="{% url 'form_export_csv' form.pk %}" class="btn secondary small">CSV</a>
+      <a href="{% url 'form_export_excel' form.pk %}{% if date_from or date_to or filter_section_id %}?date_from={{ date_from }}&amp;date_to={{ date_to }}&amp;section_id={{ filter_section_id }}{% endif %}" class="btn secondary small">Export to Excel</a>
+      <button type="button" class="btn secondary small" onclick="switchResponseTab('exports')">Saved exports ({{ export_files|length }})</button>
+      <button type="button" onclick="window.print()" class="btn secondary small">Print</button>
       {% if total_responses > 0 %}
-        <form method="post" action="{% url 'form_delete_all_responses' form.pk %}" onsubmit="return confirm('Are you sure you want to delete ALL responses for this form? This cannot be undone.');" style="margin:0;">
+        <form method="post" action="{% url 'form_delete_all_responses' form.pk %}" onsubmit="return confirm('Delete ALL {{ total_responses }} responses? This cannot be undone.');">
           {% csrf_token %}
-          <button type="submit" class="btn secondary small" style="padding:6px 10px;font-size:0.82rem;color:#EF4444;" title="Delete all responses">
-            🗑️ Delete All
-          </button>
+          <button type="submit" class="btn secondary small fr-danger">Delete all</button>
         </form>
       {% endif %}
-
-      <a href="{% url 'form_editor' form.pk %}" class="btn small" style="padding:6px 14px;font-size:0.82rem;">
-        ✏️ Edit Form
-      </a>
     </div>
   </div>
 
+  <form method="get" class="fe-card fr-filter-bar">
+    <label class="fe-inline">From <input type="date" name="date_from" value="{{ date_from }}"></label>
+    <label class="fe-inline">To <input type="date" name="date_to" value="{{ date_to }}"></label>
+    <label class="fe-inline">Section
+      <select name="section_id">
+        <option value="">All sections</option>
+        {% for sec in sections %}
+          <option value="{{ sec.pk }}" {% if filter_section_id == sec.pk %}selected{% endif %}>{{ sec.title|default:"Section" }} ({{ forloop.counter }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="btn secondary small">Filter</button>
+    {% if date_from or date_to or filter_section_id %}
+      <a href="{% url 'form_responses_view' form.pk %}" class="btn secondary small">Clear</a>
+    {% endif %}
+  </form>
+
   {% if total_responses == 0 %}
-    <!-- Empty State -->
-    <div style="background:#FFFFFF;border:1.5px dashed #CBD5E1;border-radius:16px;padding:60px 20px;text-align:center;margin-top:20px;">
-      <div style="font-size:3.5rem;margin-bottom:12px;">📊</div>
-      <h3 style="font-size:1.3rem;color:#14213D;margin-bottom:6px;">Waiting for responses</h3>
-      <p style="color:#64748B;font-size:0.95rem;max-width:440px;margin:0 auto 24px;line-height:1.5;">
-        No responses have been submitted to this form yet. Share your form link with participants to collect feedback and data.
-      </p>
-      <div style="display:flex;gap:12px;justify-content:center;">
-        <a href="{% url 'public_form_view' form.share_code %}" target="_blank" rel="noopener" class="btn">
-          Open Public Form ↗
-        </a>
-        <a href="{% url 'form_editor' form.pk %}" class="btn secondary">
-          Return to Editor
-        </a>
+    <div class="fe-card fr-empty">
+      <h2>Waiting for responses</h2>
+      <p class="fe-muted">Share the form link, or open the live screen so people can scan the QR code.</p>
+      <div class="fr-actions">
+        <a href="{% url 'form_present' form.pk %}" target="_blank" rel="noopener" class="btn">Present live</a>
+        <a href="{% url 'public_form_view' form.share_code %}" target="_blank" rel="noopener" class="btn secondary">Open public form</a>
       </div>
     </div>
   {% else %}
-    <!-- SUBTABS: Summary / Question / Individual -->
-    <div class="resp-tabs-nav" style="display:flex;gap:4px;background:#F1F5F9;padding:4px;border-radius:10px;margin-bottom:24px;width:fit-content;">
-      <button type="button" class="resp-tab-btn active" id="btn-tab-summary" onclick="switchResponseTab('summary')" style="padding:8px 20px;border-radius:8px;font-size:0.85rem;font-weight:700;border:none;cursor:pointer;background:#FFFFFF;color:#14213D;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
-        Summary
-      </button>
-      <button type="button" class="resp-tab-btn" id="btn-tab-question" onclick="switchResponseTab('question')" style="padding:8px 20px;border-radius:8px;font-size:0.85rem;font-weight:700;border:none;cursor:pointer;background:transparent;color:#64748B;">
-        Question
-      </button>
-      <button type="button" class="resp-tab-btn" id="btn-tab-individual" onclick="switchResponseTab('individual')" style="padding:8px 20px;border-radius:8px;font-size:0.85rem;font-weight:700;border:none;cursor:pointer;background:transparent;color:#64748B;">
-        Individual
-      </button>
+    <div class="fe-subtabs fr-tabs" role="tablist">
+      <button type="button" class="resp-tab-btn" id="btn-tab-summary" role="tab" aria-selected="true" onclick="switchResponseTab('summary')">Summary</button>
+      <button type="button" class="resp-tab-btn" id="btn-tab-question" role="tab" aria-selected="false" onclick="switchResponseTab('question')">Question</button>
+      <button type="button" class="resp-tab-btn" id="btn-tab-individual" role="tab" aria-selected="false" onclick="switchResponseTab('individual')">Individual</button>
+      <button type="button" class="resp-tab-btn" id="btn-tab-exports" role="tab" aria-selected="false" onclick="switchResponseTab('exports')">Saved exports</button>
     </div>
 
-    <!-- ========================================================================= -->
-    <!-- TAB 1: SUMMARY -->
-    <!-- ========================================================================= -->
     <div id="tab-summary-content" class="resp-tab-panel">
-      <!-- High-level Metrics -->
-      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:16px;margin-bottom:28px;">
-        <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
-          <span style="font-size:0.8rem;color:#64748B;font-weight:700;text-transform:uppercase;">Total Responses</span>
-          <div style="font-size:2rem;font-weight:800;color:#14213D;margin-top:4px;">{{ total_responses }}</div>
-        </div>
-
-        <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
-          <span style="font-size:0.8rem;color:#64748B;font-weight:700;text-transform:uppercase;">Completion Rate</span>
-          <div style="font-size:2rem;font-weight:800;color:#0D9488;margin-top:4px;">100%</div>
-        </div>
-
-        {% if form.is_quiz %}
-          <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
-            <span style="font-size:0.8rem;color:#64748B;font-weight:700;text-transform:uppercase;">Avg Quiz Score</span>
-            <div style="font-size:2rem;font-weight:800;color:#B45309;margin-top:4px;">
-              {{ avg_quiz_score|default:"0"|floatformat:1 }} <span style="font-size:1rem;color:#64748B;font-weight:500;">/ {{ max_quiz_score }} pts</span>
-            </div>
-          </div>
-        {% endif %}
+      <div class="fr-stats">
+        <div class="fe-card"><span>Responses</span><strong>{{ total_responses }}</strong></div>
+        <div class="fe-card"><span>Average time</span><strong>{{ avg_minutes }} min</strong></div>
+        {% if form.is_quiz %}<div class="fe-card"><span>Average score</span><strong>{{ avg_score }} <small>/ {{ form.total_points }} pts · {{ avg_pct }}%</small></strong></div>{% endif %}
       </div>
 
-      <!-- Question Analysis Cards -->
-      {% for q_data in questions_analysis %}
-        <div class="analytics-card" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:24px 28px;box-shadow:0 2px 8px rgba(0,0,0,0.04);margin-bottom:24px;">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
-            <div>
-              <span style="font-size:0.75rem;color:#64748B;font-weight:700;text-transform:uppercase;">{{ q_data.question.get_question_type_display }}</span>
-              <h3 style="font-size:1.15rem;color:#14213D;margin:2px 0 0;font-weight:700;">{{ q_data.question.title }}</h3>
+      {% for item in questions_summary %}
+        <div class="fe-card fr-q">
+          <div class="fr-q-head">
+            <div><span class="fe-label">{{ item.question.get_question_type_display }}</span><h3>{{ item.question.title }}</h3></div>
+            <span class="fr-count">{{ item.total_answered }} answer{{ item.total_answered|pluralize }}</span>
+          </div>
+          {% if item.kind == 'bars' or item.kind == 'scale' %}
+            {% if item.kind == 'scale' %}<p class="fr-avg"><strong>{{ item.avg }}</strong> average ({{ item.question.scale_min }} to {{ item.question.scale_max }})</p>{% endif %}
+            <div class="fr-bars">
+              {% for b in item.bars %}
+                <div class="fr-bar">
+                  <div class="fr-bar-label"><span>{{ b.label }}{% if b.is_correct %} <em class="fr-correct">correct</em>{% endif %}</span><span>{{ b.count }} · {{ b.pct }}%</span></div>
+                  <div class="fr-bar-track"><div class="fr-bar-fill" style="width:{{ b.pct }}%"></div></div>
+                </div>
+              {% endfor %}
             </div>
-            <span style="font-size:0.8rem;color:#64748B;background:#F1F5F9;padding:3px 8px;border-radius:6px;font-weight:600;">
-              {{ q_data.total_answered }} response{{ q_data.total_answered|pluralize }}
-            </span>
-          </div>
-
-          <!-- Chart or Breakdown Content -->
-          <div style="margin-top:16px;">
-            {% if q_data.question.question_type in 'multiple_choice,checkboxes,dropdown' %}
-              <div style="display:flex;flex-direction:column;gap:10px;">
-                {% for item in q_data.options_data %}
-                  <div>
-                    <div style="display:flex;justify-content:space-between;font-size:0.88rem;color:#14213D;margin-bottom:4px;">
-                      <span>{{ item.text }} {% if item.is_correct %}<span style="color:#0D9488;font-weight:700;">✓ Correct</span>{% endif %}</span>
-                      <span style="font-weight:700;color:#64748B;">{{ item.count }} ({{ item.percent }}%)</span>
-                    </div>
-                    <div style="height:10px;background:#F1F5F9;border-radius:5px;overflow:hidden;">
-                      <div style="width:{{ item.percent }}%;height:100%;background:#FFB020;border-radius:5px;"></div>
-                    </div>
-                  </div>
-                {% endfor %}
-              </div>
-
-            {% elif q_data.question.question_type == 'linear_scale' %}
-              <div style="display:flex;align-items:center;gap:16px;margin-bottom:16px;">
-                <div style="font-size:2.4rem;font-weight:800;color:#FFB020;">{{ q_data.avg_rating|floatformat:1 }}</div>
-                <div style="font-size:0.85rem;color:#64748B;">Average score out of {{ q_data.question.scale_max }}</div>
-              </div>
-              <div style="display:flex;flex-direction:column;gap:8px;">
-                {% for item in q_data.scale_data %}
-                  <div style="display:flex;align-items:center;gap:10px;">
-                    <span style="font-size:0.85rem;color:#14213D;font-weight:600;width:24px;">{{ item.val }}</span>
-                    <div style="flex:1;height:12px;background:#F1F5F9;border-radius:6px;overflow:hidden;">
-                      <div style="width:{{ item.percent }}%;height:100%;background:#FFB020;border-radius:6px;"></div>
-                    </div>
-                    <span style="font-size:0.8rem;color:#64748B;width:40px;text-align:right;">{{ item.count }}</span>
-                  </div>
-                {% endfor %}
-              </div>
-
-            {% elif q_data.question.question_type in 'short_answer,paragraph,date,time' %}
-              <div style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;">
-                {% for txt in q_data.text_responses %}
-                  <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:10px 14px;font-size:0.88rem;color:#14213D;">
-                    {{ txt }}
-                  </div>
-                {% empty %}
-                  <div style="color:#94A3B8;font-size:0.85rem;font-style:italic;">No text answers recorded.</div>
-                {% endfor %}
-              </div>
-
-            {% elif q_data.question.question_type == 'file_upload' %}
-              <div style="display:flex;flex-direction:column;gap:8px;">
-                {% for f_url in q_data.file_responses %}
-                  <a href="{{ f_url }}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:8px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:10px 14px;color:#14213D;text-decoration:none;font-size:0.88rem;">
-                    <span>📁</span> <span>Download uploaded file</span> <span style="color:#64748B;font-size:0.75rem;">↗</span>
-                  </a>
-                {% empty %}
-                  <div style="color:#94A3B8;font-size:0.85rem;font-style:italic;">No files uploaded.</div>
-                {% endfor %}
-              </div>
-            {% endif %}
-          </div>
+          {% elif item.kind == 'grid' %}
+            <div class="ff-grid-wrap"><table class="ff-grid fr-grid">
+              <thead><tr><th scope="col"><span class="sr-only">Row</span></th>{% for c in item.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+              <tbody>{% for r in item.grid_rows %}<tr><th scope="row">{{ r.label }}</th>{% for n in r.counts %}<td>{{ n }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+            </table></div>
+          {% elif item.kind == 'files' %}
+            <ul class="fr-list">{% for url in item.files %}<li><a href="{{ url }}" target="_blank" rel="noopener">Uploaded file {{ forloop.counter }}</a></li>{% empty %}<li class="fr-none">No files yet.</li>{% endfor %}</ul>
+          {% else %}
+            <ul class="fr-texts">{% for t in item.texts %}<li>{{ t }}</li>{% empty %}<li class="fr-none">No answers yet.</li>{% endfor %}</ul>
+          {% endif %}
         </div>
       {% endfor %}
     </div>
 
-    <!-- ========================================================================= -->
-    <!-- TAB 2: QUESTION -->
-    <!-- ========================================================================= -->
-    <div id="tab-question-content" class="resp-tab-panel" style="display:none;">
-      <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,0.03);margin-bottom:24px;">
-        <label for="question-view-select" style="font-size:0.85rem;color:#64748B;font-weight:700;display:block;margin-bottom:8px;">SELECT QUESTION</label>
-        <select id="question-view-select" onchange="switchQuestionView(this.value)" style="width:100%;padding:10px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:0.95rem;background:#FFFFFF;color:#14213D;">
-          {% for q_data in questions_analysis %}
-            <option value="q-view-{{ q_data.question.pk }}">Question {{ forloop.counter }}: {{ q_data.question.title }}</option>
-          {% endfor %}
+    <div id="tab-question-content" class="resp-tab-panel" hidden>
+      <div class="fe-card">
+        <label for="question-view-select" class="fe-label">Question</label>
+        <select id="question-view-select" onchange="switchQuestionView(this.value)">
+          {% for bq in by_question %}<option value="q-view-{{ bq.question.pk }}">{{ forloop.counter }}. {{ bq.question.title }}</option>{% endfor %}
         </select>
       </div>
-
-      {% for q_data in questions_analysis %}
-        <div class="question-view-card" id="q-view-{{ q_data.question.pk }}" style="{% if not forloop.first %}display:none;{% endif %}background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,0.04);">
-          <h3 style="font-size:1.2rem;color:#14213D;margin:0 0 16px;">{{ q_data.question.title }}</h3>
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            {% for resp in q_data.all_responses %}
-              <div style="border-bottom:1px solid #F1F5F9;padding-bottom:10px;">
-                <div style="font-size:0.78rem;color:#94A3B8;margin-bottom:4px;">
-                  {% if resp.response.respondent_email %}{{ resp.response.respondent_email }}{% else %}Anonymous respondent{% endif %} · {{ resp.response.submitted_at|date:"M d, H:i" }}
-                </div>
-                <div style="font-size:0.95rem;color:#14213D;font-weight:550;">
-                  {% if resp.selected_option %}
-                    {{ resp.selected_option.text }}
-                  {% elif resp.answer_text %}
-                    {{ resp.answer_text }}
-                  {% else %}
-                    —
-                  {% endif %}
-                </div>
-              </div>
-            {% empty %}
-              <div style="color:#94A3B8;font-size:0.85rem;">No responses for this question.</div>
-            {% endfor %}
-          </div>
+      {% for bq in by_question %}
+        <div class="fe-card question-view-card" id="q-view-{{ bq.question.pk }}" {% if not forloop.first %}hidden{% endif %}>
+          <h3>{{ bq.question.title }}</h3>
+          {% for a in bq.answers %}
+            <div class="fr-row">
+              <span class="fr-who">{{ a.response.respondent_email|default:"Anonymous" }} · {{ a.response.submitted_at|date:"j M, H:i" }}</span>
+              {% include "polls/forms/_answer_shown.html" with shown=a.shown %}
+            </div>
+          {% empty %}<p class="fr-none">No answers for this question.</p>{% endfor %}
         </div>
       {% endfor %}
     </div>
 
-    <!-- ========================================================================= -->
-    <!-- TAB 3: INDIVIDUAL -->
-    <!-- ========================================================================= -->
-    <div id="tab-individual-content" class="resp-tab-panel" style="display:none;">
-      <!-- Individual Stepper Controls -->
-      <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:16px 24px;box-shadow:0 2px 8px rgba(0,0,0,0.03);margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <button type="button" class="btn secondary small" onclick="stepIndividual(-1)">← Previous</button>
-          <span style="font-size:0.9rem;font-weight:700;color:#14213D;">
-            Respondent <span id="indiv-curr-index">1</span> of {{ individual_responses|length }}
-          </span>
-          <button type="button" class="btn secondary small" onclick="stepIndividual(1)">Next →</button>
-        </div>
-
-        <div id="indiv-delete-wrap">
-          <!-- Dynamically populated delete button for active respondent -->
-        </div>
+    <div id="tab-individual-content" class="resp-tab-panel" hidden>
+      <div class="fe-card fr-stepper">
+        <button type="button" class="btn secondary small" onclick="stepIndividual(-1)" aria-label="Previous response">Previous</button>
+        <span>Response <span id="indiv-curr-index">1</span> of {{ individual_responses|length }}</span>
+        <button type="button" class="btn secondary small" onclick="stepIndividual(1)" aria-label="Next response">Next</button>
+        <span class="fe-spacer"></span>
+        <div id="indiv-delete-wrap"></div>
       </div>
-
-      <!-- Individual Response Pages -->
       {% for ind in individual_responses %}
-        <div class="individual-response-card" id="indiv-page-{{ forloop.counter0 }}" data-response-id="{{ ind.response.pk }}" style="{% if not forloop.first %}display:none;{% endif %}">
-          <!-- Metadata Card -->
-          <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:20px 24px;box-shadow:0 2px 8px rgba(0,0,0,0.04);margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div class="individual-response-card" id="indiv-page-{{ forloop.counter0 }}" data-response-id="{{ ind.response.pk }}" {% if not forloop.first %}hidden{% endif %}>
+          <div class="fe-card fr-meta">
             <div>
-              <strong style="display:block;font-size:1rem;color:#14213D;">
-                {% if ind.response.respondent_email %}{{ ind.response.respondent_email }}{% else %}Anonymous Respondent{% endif %}
-              </strong>
-              <span style="font-size:0.8rem;color:#64748B;">Submitted on {{ ind.response.submitted_at|date:"M d, Y · H:i:s" }}</span>
+              <strong>{{ ind.response.respondent_email|default:"Anonymous respondent" }}</strong>
+              <span class="fe-muted">Sent {{ ind.response.submitted_at|date:"j M Y, H:i" }}{% if ind.response.edited_at %} · edited {{ ind.response.edited_at|date:"j M Y, H:i" }}{% endif %}</span>
             </div>
-
-            {% if form.is_quiz %}
-              <div style="background:#FEF3C7;border:1px solid #FDE68A;border-radius:8px;padding:6px 14px;color:#92400E;font-weight:700;font-size:0.9rem;">
-                Score: {{ ind.response.score }} / {{ form.total_quiz_points|default:0 }} pts
-              </div>
-            {% endif %}
+            {% if form.is_quiz %}<span class="fr-score">Score {{ ind.response.score|floatformat:"-1" }} / {{ ind.response.total_possible_score|floatformat:"-1" }}</span>{% endif %}
+            {% if ind.edit_url %}<button type="button" class="btn secondary small" data-copy="{{ ind.edit_url }}">Copy edit link</button>{% endif %}
           </div>
-
-          <!-- Answer Items -->
-          {% for ans in ind.answers %}
-            <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:20px 24px;box-shadow:0 2px 8px rgba(0,0,0,0.04);margin-bottom:16px;">
-              <span style="font-size:0.75rem;color:#64748B;font-weight:700;text-transform:uppercase;">Question</span>
-              <h4 style="font-size:1rem;color:#14213D;margin:4px 0 10px;font-weight:700;">{{ ans.question.title }}</h4>
-
-              <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:12px 16px;font-size:0.95rem;color:#14213D;">
-                {% if ans.selected_option %}
-                  {{ ans.selected_option.text }}
-                {% elif ans.file_upload %}
-                  <a href="{{ ans.file_upload.url }}" target="_blank" rel="noopener" style="color:#0D9488;text-decoration:none;font-weight:600;">
-                    📁 Download File ↗
-                  </a>
-                {% else %}
-                  {{ ans.answer_text|default:"(No answer provided)" }}
-                {% endif %}
-              </div>
+          {% for row in ind.answers %}
+            <div class="fe-card fr-answer">
+              <span class="fe-label">Question {{ forloop.counter }}</span>
+              <h4>{{ row.question.title }}</h4>
+              {% include "polls/forms/_answer_shown.html" with shown=row.shown %}
             </div>
           {% endfor %}
         </div>
       {% endfor %}
     </div>
   {% endif %}
+
+  <div id="tab-exports-content" class="resp-tab-panel fe-card fr-export-history" {% if total_responses > 0 %}hidden{% endif %}>
+    <div class="fr-q-head">
+      <div>
+        <span class="fe-label">Saved on server (media/exports/{{ form.pk }}/)</span>
+        <h3>Saved exports</h3>
+      </div>
+      <a href="{% url 'form_export_excel' form.pk %}{% if date_from or date_to or filter_section_id %}?date_from={{ date_from }}&amp;date_to={{ date_to }}&amp;section_id={{ filter_section_id }}{% endif %}" class="btn small">Export &amp; Save to PC (.xlsx)</a>
+    </div>
+    {% if export_files %}
+      <div class="fe-excel-table-wrap">
+        <table class="fe-excel-table">
+          <thead>
+            <tr><th>File</th><th>Created</th><th>Rows</th><th>Filters</th><th>Size</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for exp in export_files %}
+              <tr>
+                <td>{{ exp.filename }}</td>
+                <td>{{ exp.created_at|date:"j M Y, H:i" }}</td>
+                <td>{{ exp.row_count }}</td>
+                <td>
+                  {% if exp.date_from or exp.date_to or exp.section %}
+                    {% if exp.date_from %}From {{ exp.date_from }} {% endif %}
+                    {% if exp.date_to %}To {{ exp.date_to }} {% endif %}
+                    {% if exp.section %}Section: {{ exp.section.title }}{% endif %}
+                  {% else %}
+                    All responses
+                  {% endif %}
+                </td>
+                <td>{{ exp.file_size|filesizeformat }}</td>
+                <td><a href="{% url 'form_export_download' form.pk exp.pk %}" class="btn secondary small">Download</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="fe-muted">No Excel exports generated yet. Click <strong>Export to Excel</strong> above to create one.</p>
+    {% endif %}
+  </div>
 </div>
 
 <script>
 let currentIndivIdx = 0;
 const totalIndiv = {{ individual_responses|length|default:0 }};
+const CSRF = '{{ csrf_token }}';
 
-function switchResponseTab(tabName) {
-  document.querySelectorAll('.resp-tab-panel').forEach(p => p.style.display = 'none');
-  document.querySelectorAll('.resp-tab-btn').forEach(b => {
-    b.style.background = 'transparent';
-    b.style.color = '#64748B';
-    b.style.boxShadow = 'none';
+function switchResponseTab(name) {
+  ['summary', 'question', 'individual', 'exports'].forEach(t => {
+    const btn = document.getElementById('btn-tab-' + t);
+    const panel = document.getElementById('tab-' + t + '-content');
+    if (btn) btn.setAttribute('aria-selected', String(t === name));
+    if (panel) panel.hidden = t !== name;
   });
-
-  document.getElementById('tab-' + tabName + '-content').style.display = 'block';
-  const activeBtn = document.getElementById('btn-tab-' + tabName);
-  activeBtn.style.background = '#FFFFFF';
-  activeBtn.style.color = '#14213D';
-  activeBtn.style.boxShadow = '0 1px 3px rgba(0,0,0,0.06)';
+  if (name === 'exports') {
+    const exp = document.getElementById('tab-exports-content');
+    if (exp) exp.hidden = false;
+  }
 }
-
-function switchQuestionView(val) {
-  document.querySelectorAll('.question-view-card').forEach(c => c.style.display = 'none');
-  const target = document.getElementById(val);
-  if (target) target.style.display = 'block';
+if (new URLSearchParams(window.location.search).get('tab') === 'exports') {
+  switchResponseTab('exports');
 }
-
+function switchQuestionView(id) {
+  document.querySelectorAll('.question-view-card').forEach(c => { c.hidden = c.id !== id; });
+}
 function stepIndividual(dir) {
   const target = currentIndivIdx + dir;
   if (target < 0 || target >= totalIndiv) return;
-
-  const currCard = document.getElementById('indiv-page-' + currentIndivIdx);
-  if (currCard) currCard.style.display = 'none';
-
+  document.getElementById('indiv-page-' + currentIndivIdx).hidden = true;
   currentIndivIdx = target;
-  const nextCard = document.getElementById('indiv-page-' + currentIndivIdx);
-  if (nextCard) nextCard.style.display = 'block';
-
+  document.getElementById('indiv-page-' + currentIndivIdx).hidden = false;
   document.getElementById('indiv-curr-index').textContent = currentIndivIdx + 1;
   updateIndivDeleteBtn();
 }
-
 function updateIndivDeleteBtn() {
   const wrap = document.getElementById('indiv-delete-wrap');
-  if (!wrap) return;
-  const currCard = document.getElementById('indiv-page-' + currentIndivIdx);
-  if (!currCard) return;
-  const respId = currCard.getAttribute('data-response-id');
-  wrap.innerHTML = `
-    <form method="post" action="/forms/{{ form.pk }}/responses/${respId}/delete/" onsubmit="return confirm('Delete this individual response?');" style="margin:0;">
-      {% csrf_token %}
-      <button type="submit" class="btn secondary small" style="color:#EF4444;font-size:0.8rem;padding:6px 10px;">
-        🗑️ Delete This Response
-      </button>
-    </form>
-  `;
+  const card = document.getElementById('indiv-page-' + currentIndivIdx);
+  if (!wrap || !card) return;
+  wrap.innerHTML = '<form method="post" action="/forms/{{ form.pk }}/responses/' + card.dataset.responseId + '/delete/" onsubmit="return confirm(\'Delete this response?\');">' +
+    '<input type="hidden" name="csrfmiddlewaretoken" value="' + CSRF + '"><button type="submit" class="btn secondary small fr-danger">Delete response</button></form>';
 }
-
-function toggleAccepting(checked) {
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-copy]');
+  if (!b) return;
+  navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy edit link'; }, 1600); });
+});
+const acceptToggle = document.getElementById('accepting-toggle');
+acceptToggle.addEventListener('change', () => {
+  const wanted = acceptToggle.checked;
   fetch('/forms/api/{{ form.pk }}/settings/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRFToken': '{{ csrf_token }}'
-    },
-    body: JSON.stringify({ is_accepting_responses: checked })
-  });
-}
-
-if (totalIndiv > 0) {
-  updateIndivDeleteBtn();
-}
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+    body: JSON.stringify({ accepting_responses: wanted })
+  })
+    .then(r => r.json())
+    .then(d => {
+      if (d.status !== 'ok') throw new Error();
+      acceptToggle.checked = d.accepting_responses;
+      document.getElementById('accepting-note').hidden = d.is_accepting || !d.accepting_responses;
+    })
+    .catch(() => { acceptToggle.checked = !wanted; alert('Could not change this. Check your connection.'); });
+});
+if (totalIndiv > 0) updateIndivDeleteBtn();
 </script>
 {% endblock %}

@@ -2466,3 +2466,589 @@ class FormSectionBranchingTests(TestCase):
         self.assertEqual(quiz_form.title, "General Knowledge Assessment Quiz")
         self.assertTrue(quiz_form.is_quiz)
         self.assertEqual(quiz_form.total_points, 35)
+
+
+class FormsQAFixTests(TestCase):
+    """Regression tests for the forms QA pass (data loss, settings, grids, validation, editing, security)."""
+
+    def setUp(self):
+        from .form_models import Form, FormSection, FormQuestion, FormOption
+        self.owner = make_user("forms_qa_owner")
+        self.client.force_login(self.owner)
+        self.form = Form.objects.create(owner=self.owner, title="QA form", status="published")
+        self.sec = FormSection.objects.create(form=self.form, title="", order=0)
+        self.mc = FormQuestion.objects.create(form=self.form, section=self.sec, title="Pick", question_type="multiple_choice", order=0)
+        self.a = FormOption.objects.create(question=self.mc, text="A", order=0)
+        self.b = FormOption.objects.create(question=self.mc, text="B", order=1)
+
+    def submit(self, data, client=None, share=None):
+        from django.test import Client
+        c = client or Client()
+        return c.post(reverse("public_form_submit", args=[share or self.form.share_code]), data)
+
+    def structure(self):
+        page = self.client.get(reverse("form_editor", args=[self.form.pk])).content.decode()
+        raw = re.search(r'<script id="form-structure-data" type="application/json">(.*?)</script>', page, re.S).group(1)
+        return json.loads(raw)
+
+    def autosave(self, payload):
+        return self.client.post(reverse("form_autosave_api", args=[self.form.pk]), json.dumps(payload), content_type="application/json")
+
+    def test_editing_form_keeps_existing_answers(self):
+        from .form_models import QuestionResponse
+        self.assertEqual(self.submit({f"q_{self.mc.pk}": str(self.a.pk)}).status_code, 200)
+        struct = self.structure()
+        struct["title"] = "Renamed"
+        struct["sections"][0]["questions"][0]["options"][0]["text"] = "A (edited)"
+        self.assertEqual(self.autosave(struct).status_code, 200)
+        ans = QuestionResponse.objects.get(question=self.mc)
+        self.assertEqual([o.pk for o in ans.selected_options.all()], [self.a.pk])
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.text, "A (edited)")
+
+    def test_autosave_returns_option_id_map_and_removes_deleted_options(self):
+        struct = self.structure()
+        opts = struct["sections"][0]["questions"][0]["options"]
+        struct["sections"][0]["questions"][0]["options"] = [opts[0], {"id": None, "temp_id": "opt_x", "text": "C"}]
+        body = self.autosave(struct).json()
+        self.assertIn("opt_x", body["option_id_map"])
+        self.assertEqual(list(self.mc.options.values_list("text", flat=True)), ["A", "C"])
+
+    def test_saving_settings_keeps_form_open_and_saves_close_date(self):
+        r = self.client.post(reverse("form_update_settings_api", args=[self.form.pk]), json.dumps({
+            "is_quiz": False, "accepting_responses": True, "collect_emails": False, "limit_one_response": False,
+            "release_scores_immediately": True, "show_submit_another": True, "max_responses": "",
+            "close_date": "2099-01-01T10:00", "confirmation_message": "Thanks!",
+        }), content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.form.refresh_from_db()
+        self.assertTrue(self.form.is_accepting)
+        self.assertTrue(self.form.show_submit_another)
+        self.assertEqual(self.form.close_date.year, 2099)
+        self.assertEqual(self.form.max_responses, 0)
+        page = self.client.get(reverse("form_editor", args=[self.form.pk])).content.decode()
+        self.assertRegex(page, r'name="accepting_responses" checked')
+        bad = self.client.post(reverse("form_update_settings_api", args=[self.form.pk]), json.dumps({"close_date": "soon"}), content_type="application/json")
+        self.assertEqual(bad.status_code, 400)
+
+    def test_grid_alias_and_answers_are_saved(self):
+        from .form_models import FormQuestion, QuestionResponse
+        struct = self.structure()
+        struct["sections"][0]["questions"].append({
+            "id": None, "temp_id": "q_grid", "title": "Grid", "question_type": "multiple_choice_grid", "is_required": True,
+            "rows": [{"text": "R1"}, {"text": "R2"}], "columns": [{"text": "C1"}, {"text": "C2"}],
+        })
+        self.autosave(struct)
+        grid = FormQuestion.objects.get(title="Grid")
+        self.assertEqual(grid.question_type, "mc_grid")
+        r1, r2 = grid.grid_rows.all()
+        c1, c2 = grid.grid_columns.all()
+        page = self.client.get(reverse("public_form_view", args=[self.form.share_code]))
+        self.assertContains(page, f'name="q_{grid.pk}_row_{r1.pk}"')
+        self.assertEqual(self.submit({f"q_{grid.pk}_row_{r1.pk}": str(c1.pk), f"q_{grid.pk}_row_{r2.pk}": str(c2.pk)}).status_code, 200)
+        self.assertEqual(QuestionResponse.objects.get(question=grid).grid_data, {str(r1.pk): str(c1.pk), str(r2.pk): str(c2.pk)})
+        missing = self.submit({f"q_{grid.pk}_row_{r1.pk}": str(c1.pk)})
+        self.assertEqual(missing.status_code, 302)
+
+    def test_import_questions_via_ajax(self):
+        from .form_models import Form, FormSection, FormQuestion
+        src = Form.objects.create(owner=self.owner, title="Source")
+        s = FormSection.objects.create(form=src, order=0)
+        FormQuestion.objects.create(form=src, section=s, title="Imported Q", question_type="email", order=0)
+        r = self.client.post(reverse("form_import_questions_api", args=[self.form.pk]), {"source_form_id": src.pk}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(r.json()["status"], "ok")
+        self.assertTrue(self.form.questions.filter(title="Imported Q", question_type="email").exists())
+        other = make_user("forms_qa_other")
+        foreign = Form.objects.create(owner=other, title="Not yours")
+        self.assertEqual(self.client.post(reverse("form_import_questions_api", args=[self.form.pk]), {"source_form_id": foreign.pk}).status_code, 404)
+
+    def test_theme_and_font_are_saved_and_validated(self):
+        self.autosave({"theme_preset": "purple_creative", "font_style": "serif", "header_color": "red;}"})
+        self.form.refresh_from_db()
+        self.assertEqual((self.form.theme_preset, self.form.font_style, self.form.header_color), ("purple_creative", "serif", "#14213D"))
+        self.autosave({"theme": "not-a-theme"})
+        self.form.refresh_from_db()
+        self.assertEqual(self.form.theme_preset, "purple_creative")
+
+    def test_email_and_phone_questions_render_and_validate(self):
+        from .form_models import FormQuestion
+        email = FormQuestion.objects.create(form=self.form, section=self.sec, title="Email", question_type="email", order=1)
+        phone = FormQuestion.objects.create(form=self.form, section=self.sec, title="Phone", question_type="phone", order=2)
+        legacy = FormQuestion.objects.create(form=self.form, section=self.sec, title="Mail", question_type="short_answer", validation_type="email", order=3)
+        page = self.client.get(reverse("public_form_view", args=[self.form.share_code]))
+        self.assertContains(page, f'type="email" name="q_{email.pk}"')
+        self.assertContains(page, f'type="tel" name="q_{phone.pk}"')
+        self.assertContains(page, f'type="email" name="q_{legacy.pk}"')
+        base = {f"q_{self.mc.pk}": str(self.a.pk)}
+        self.assertEqual(self.submit({**base, f"q_{email.pk}": "not-an-email"}).status_code, 302)
+        self.assertEqual(self.submit({**base, f"q_{phone.pk}": "abc"}).status_code, 302)
+        self.assertEqual(self.submit({**base, f"q_{legacy.pk}": "nope"}).status_code, 302)
+        self.assertEqual(self.form.responses.count(), 0)
+        ok = self.submit({**base, f"q_{email.pk}": "a@b.co", f"q_{phone.pk}": "+91 98765 43210", f"q_{legacy.pk}": "x@y.org"})
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(self.form.responses.count(), 1)
+
+    def test_templates_use_email_and_phone_types(self):
+        from .form_models import Form
+        self.client.post(reverse("form_create_from_template"), {"template_id": "event_reg"})
+        f = Form.objects.filter(owner=self.owner).order_by("-id").first()
+        self.assertTrue(f.questions.filter(title="Email Address", question_type="email").exists())
+
+    def test_limit_one_response_applies_to_anonymous_browser(self):
+        from django.test import Client
+        self.form.limit_one_response = True
+        self.form.save()
+        c = Client()
+        self.assertEqual(self.submit({f"q_{self.mc.pk}": str(self.a.pk)}, client=c).status_code, 200)
+        self.assertEqual(self.submit({f"q_{self.mc.pk}": str(self.b.pk)}, client=c).status_code, 302)
+        self.assertContains(c.get(reverse("public_form_view", args=[self.form.share_code])), "already responded")
+        self.assertEqual(self.form.responses.count(), 1)
+
+    def test_respondent_can_edit_response_with_link(self):
+        from django.test import Client
+        from .form_models import FormResponse
+        self.form.allow_response_editing = True
+        self.form.save()
+        c = Client()
+        done = self.submit({f"q_{self.mc.pk}": str(self.a.pk)}, client=c)
+        resp = FormResponse.objects.get(form=self.form)
+        self.assertContains(done, f"?edit={resp.edit_token}")
+        page = c.get(reverse("public_form_view", args=[self.form.share_code]) + f"?edit={resp.edit_token}")
+        self.assertContains(page, "Editing your response")
+        self.assertRegex(page.content.decode(), rf'value="{self.a.pk}"[^>]*checked')
+        self.submit({f"q_{self.mc.pk}": str(self.b.pk), "edit_token": resp.edit_token}, client=c)
+        self.assertEqual(FormResponse.objects.filter(form=self.form).count(), 1)
+        resp.refresh_from_db()
+        self.assertIsNotNone(resp.edited_at)
+        self.assertEqual([o.pk for o in resp.answers.get().selected_options.all()], [self.b.pk])
+        self.form.allow_response_editing = False
+        self.form.save()
+        self.assertEqual(self.submit({f"q_{self.mc.pk}": str(self.a.pk), "edit_token": resp.edit_token}, client=c).status_code, 302)
+
+    def test_qr_present_and_live_feed_are_owner_only(self):
+        from django.test import Client
+        anon = Client()
+        for name in ("form_qr_code", "form_present", "form_live_data"):
+            self.assertEqual(self.client.get(reverse(name, args=[self.form.pk])).status_code, 200, name)
+            self.assertEqual(anon.get(reverse(name, args=[self.form.pk])).status_code, 302, name)
+        stranger = Client()
+        stranger.force_login(make_user("forms_qa_stranger"))
+        self.assertEqual(stranger.get(reverse("form_qr_code", args=[self.form.pk])).status_code, 404)
+        self.submit({f"q_{self.mc.pk}": str(self.a.pk)})
+        data = self.client.get(reverse("form_live_data", args=[self.form.pk])).json()
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["questions"][0]["bars"][0]["count"], 1)
+
+    def test_preview_bypass_needs_owner_and_does_not_save(self):
+        from django.test import Client
+        self.form.status = "draft"
+        self.form.save()
+        anon = Client()
+        self.assertContains(anon.get(reverse("public_form_view", args=[self.form.share_code]) + "?preview=1"), "no longer accepting")
+        r = self.submit({f"q_{self.mc.pk}": str(self.a.pk), "is_preview": "1"}, client=anon)
+        self.assertEqual(r.status_code, 403)
+        own = self.submit({f"q_{self.mc.pk}": str(self.a.pk), "is_preview": "1"}, client=self.client)
+        self.assertContains(own, "not saved")
+        self.assertEqual(self.form.responses.count(), 0)
+
+    def test_branch_path_is_computed_on_the_server(self):
+        from .form_models import FormSection, FormQuestion, FormOption
+        s2 = FormSection.objects.create(form=self.form, title="Faculty", order=1, after_section_action="submit")
+        s3 = FormSection.objects.create(form=self.form, title="Student", order=2)
+        fq = FormQuestion.objects.create(form=self.form, section=s2, title="Dept", question_type="short_answer", required=True, order=0)
+        sq = FormQuestion.objects.create(form=self.form, section=s3, title="Roll", question_type="short_answer", required=True, order=0)
+        self.a.go_to_section = s2
+        self.a.save()
+        self.b.go_to_section = s3
+        self.b.save()
+        # Student path: Faculty's required question is skipped even without visited_sections
+        self.assertEqual(self.submit({f"q_{self.mc.pk}": str(self.b.pk), f"q_{sq.pk}": "42"}).status_code, 200)
+        # Claiming only section 1 was visited cannot skip the Student section's required question
+        self.assertEqual(self.submit({f"q_{self.mc.pk}": str(self.b.pk), "visited_sections": str(self.sec.pk)}).status_code, 302)
+        # Dropdown branching works too
+        self.mc.question_type = "dropdown"
+        self.mc.save()
+        self.assertEqual(self.submit({f"q_{self.mc.pk}": str(self.a.pk), f"q_{fq.pk}": "Physics"}).status_code, 200)
+        self.assertEqual(self.form.responses.count(), 2)
+
+    def test_duplicate_keeps_branching_and_validation(self):
+        from .form_models import Form, FormSection
+        s2 = FormSection.objects.create(form=self.form, title="Next", order=1)
+        self.a.go_to_section = s2
+        self.a.save()
+        self.mc.has_other_option = True
+        self.mc.save()
+        self.client.post(reverse("form_duplicate", args=[self.form.pk]))
+        dup = Form.objects.filter(owner=self.owner, title="Copy of QA form").get()
+        q = dup.questions.get(title="Pick")
+        self.assertTrue(q.has_other_option)
+        self.assertEqual(q.options.get(text="A").go_to_section.form_id, dup.pk)
+
+    def test_other_option_checkbox_limits_and_responses_page(self):
+        from .form_models import FormQuestion, FormOption
+        cb = FormQuestion.objects.create(form=self.form, section=self.sec, title="Langs", question_type="checkboxes", order=1, has_other_option=True, max_selections=2)
+        x = FormOption.objects.create(question=cb, text="Python", order=0)
+        y = FormOption.objects.create(question=cb, text="Go", order=1)
+        base = {f"q_{self.mc.pk}": str(self.a.pk)}
+        self.assertEqual(self.submit({**base, f"q_{cb.pk}": [str(x.pk), str(y.pk), "__other__"], f"q_{cb.pk}_other": "Rust"}).status_code, 302)
+        self.assertEqual(self.submit({**base, f"q_{cb.pk}": [str(x.pk), "__other__"], f"q_{cb.pk}_other": "Rust"}).status_code, 200)
+        page = self.client.get(reverse("form_responses_view", args=[self.form.pk])).content.decode()
+        self.assertIn("Python", page)
+        self.assertIn("Other: Rust", page)
+        self.assertIn("100%", page)
+        csv_text = self.client.get(reverse("form_export_csv", args=[self.form.pk])).content.decode()
+        self.assertIn("Python; Other: Rust", csv_text)
+
+    def test_quiz_unanswered_question_counts_toward_possible_score(self):
+        from .form_models import FormQuestion, FormOption
+        self.form.is_quiz = True
+        self.form.save()
+        self.mc.points = 5
+        self.mc.save()
+        self.a.is_correct = True
+        self.a.save()
+        q2 = FormQuestion.objects.create(form=self.form, section=self.sec, title="Q2", question_type="multiple_choice", order=1, points=5)
+        FormOption.objects.create(question=q2, text="yes", order=0, is_correct=True)
+        done = self.submit({f"q_{self.mc.pk}": str(self.a.pk)})
+        self.assertContains(done, "50% correct")
+        resp = self.form.responses.get()
+        self.assertEqual((resp.score, resp.total_possible_score), (5.0, 10.0))
+
+    def test_publish_api_rejects_get(self):
+        self.assertEqual(self.client.get(reverse("form_toggle_publish_api", args=[self.form.pk])).status_code, 405)
+
+    def test_publish_redirect_ignores_external_next(self):
+        r = self.client.post(reverse("form_toggle_publish", args=[self.form.pk]), {"next": "https://evil.example/"})
+        self.assertEqual(r["Location"], reverse("forms_dashboard"))
+
+
+class FormReorderTests(TestCase):
+    def setUp(self):
+        from .form_models import Form, FormSection, FormQuestion, FormOption
+        self.owner = make_user("reorderowner")
+        self.other = make_user("reorderother")
+        self.client.force_login(self.owner)
+        self.form = Form.objects.create(owner=self.owner, title="Reorder Form")
+        self.s1 = FormSection.objects.create(form=self.form, title="Role", order=0)
+        self.s2 = FormSection.objects.create(form=self.form, title="Student", order=1)
+        self.s3 = FormSection.objects.create(form=self.form, title="Faculty", order=2)
+        self.q1 = FormQuestion.objects.create(form=self.form, section=self.s1, title="Your Role", question_type="multiple_choice", order=0)
+        self.q2 = FormQuestion.objects.create(form=self.form, section=self.s1, title="Email", question_type="short_answer", order=1)
+        self.q3 = FormQuestion.objects.create(form=self.form, section=self.s2, title="Grade", question_type="short_answer", order=0)
+        self.opt_fac = FormOption.objects.create(question=self.q1, text="Faculty", order=0, go_to_section=self.s3)
+
+    def test_reorder_sections_and_move_questions_persists_and_preserves_branching(self):
+        url = reverse("form_reorder_api", args=[self.form.pk])
+        payload = {
+            "sections": [
+                {"id": self.s3.pk, "question_ids": [self.q2.pk]},
+                {"id": self.s1.pk, "question_ids": [self.q1.pk]},
+                {"id": self.s2.pk, "question_ids": [self.q3.pk]},
+            ]
+        }
+        res = self.client.post(url, data=json.dumps(payload), content_type="application/json")
+        self.assertEqual(res.status_code, 200)
+        self.s1.refresh_from_db()
+        self.s2.refresh_from_db()
+        self.s3.refresh_from_db()
+        self.q2.refresh_from_db()
+        self.opt_fac.refresh_from_db()
+        self.assertEqual((self.s3.order, self.s1.order, self.s2.order), (0, 1, 2))
+        self.assertEqual((self.q2.section_id, self.q2.order), (self.s3.pk, 0))
+        # Branching still targets Faculty section by ID after reorder
+        self.assertEqual(self.opt_fac.go_to_section_id, self.s3.pk)
+
+    def test_reorder_denied_for_non_owner(self):
+        self.client.force_login(self.other)
+        res = self.client.post(
+            reverse("form_reorder_api", args=[self.form.pk]),
+            data=json.dumps({"sections": []}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 404)
+
+
+class FormExcelImportTests(TestCase):
+    def setUp(self):
+        from .form_models import Form, FormSection
+        self.owner = make_user("impowner")
+        self.other = make_user("impother")
+        self.client.force_login(self.owner)
+        self.form = Form.objects.create(owner=self.owner, title="Import Form")
+        self.sec = FormSection.objects.create(form=self.form, title="General", order=0)
+
+    def _make_xlsx(self, rows):
+        import openpyxl
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        for r in rows:
+            ws.append(r)
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return buf.getvalue()
+
+    def test_template_download(self):
+        res = self.client.get(reverse("form_import_excel_template", args=[self.form.pk]))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("spreadsheetml", res["Content-Type"])
+
+    def test_preview_validation_and_confirm_saves_valid_rows_in_order(self):
+        import tempfile
+        from pathlib import Path
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        data = self._make_xlsx([
+            ["Section", "Question", "Type", "Options", "Required", "Go To Section"],
+            ["Role", "Your role?", "multiple_choice", "Faculty, Student", "yes", "Faculty -> Faculty Info"],
+            ["Faculty Info", "Department", "dropdown", "CSE; ECE", "no", ""],
+            ["General", "", "short_answer", "", "no", ""],  # error: empty question
+            ["General", "Bad type Q", "unknown_kind", "", "no", ""],  # error: unknown type
+            ["General", "Missing opts Q", "checkbox", "", "no", ""],  # error: missing options
+            ["General", "Bad branch Q", "multiple_choice", "A, B", "no", "A -> NonExistentSection"],  # error: invalid section
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            with override_settings(MEDIA_ROOT=tmp):
+                up = SimpleUploadedFile("questions.xlsx", data, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                prev = self.client.post(reverse("form_import_excel_preview", args=[self.form.pk]), {"file": up})
+                self.assertEqual(prev.status_code, 200)
+                body = prev.json()
+                self.assertEqual(body["valid_count"], 2)
+                self.assertEqual(body["error_count"], 4)
+                # Uploaded file stored in MEDIA_ROOT/imports/
+                imports_files = list((Path(tmp) / "imports").glob("*.xlsx"))
+                self.assertEqual(len(imports_files), 1)
+                # Confirm only valid rows
+                conf = self.client.post(
+                    reverse("form_import_excel_confirm", args=[self.form.pk]),
+                    data=json.dumps({"token": body["token"]}),
+                    content_type="application/json",
+                )
+                self.assertEqual(conf.status_code, 200)
+                self.assertEqual(conf.json()["imported"], 2)
+                q_role = self.form.questions.get(title="Your role?")
+                fac_sec = self.form.sections.get(title="Faculty Info")
+                self.assertEqual(q_role.options.get(text="Faculty").go_to_section_id, fac_sec.pk)
+                self.assertFalse(self.form.questions.filter(title="Bad type Q").exists())
+
+    def test_rejects_bad_extension_empty_and_oversized_file(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        bad_ext = SimpleUploadedFile("bad.csv", b"a,b,c", content_type="text/csv")
+        r1 = self.client.post(reverse("form_import_excel_preview", args=[self.form.pk]), {"file": bad_ext})
+        self.assertEqual(r1.status_code, 400)
+        empty = SimpleUploadedFile("empty.xlsx", b"", content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        r2 = self.client.post(reverse("form_import_excel_preview", args=[self.form.pk]), {"file": empty})
+        self.assertEqual(r2.status_code, 400)
+        big = SimpleUploadedFile("big.xlsx", b"x" * (5 * 1024 * 1024 + 10), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        r3 = self.client.post(reverse("form_import_excel_preview", args=[self.form.pk]), {"file": big})
+        self.assertEqual(r3.status_code, 400)
+
+
+class FormExcelExportTests(TestCase):
+    def setUp(self):
+        from .form_models import Form, FormSection, FormQuestion, FormOption, FormResponse, QuestionResponse
+        self.owner = make_user("expowner")
+        self.other = make_user("expother")
+        self.client.force_login(self.owner)
+        self.form = Form.objects.create(owner=self.owner, title="Export Form")
+        self.s1 = FormSection.objects.create(form=self.form, title="Sec 1", order=0)
+        self.s2 = FormSection.objects.create(form=self.form, title="Sec 2", order=1)
+        self.q_cb = FormQuestion.objects.create(form=self.form, section=self.s1, title="Skills", question_type="checkboxes", order=0)
+        self.o1 = FormOption.objects.create(question=self.q_cb, text="Python", order=0)
+        self.o2 = FormOption.objects.create(question=self.q_cb, text="Django", order=1)
+        self.q_txt = FormQuestion.objects.create(form=self.form, section=self.s2, title="Notes", question_type="short_answer", order=0)
+
+        self.resp = FormResponse.objects.create(form=self.form, respondent_id="r1", respondent_email="alice@example.com", is_complete=True)
+        a1 = QuestionResponse.objects.create(response=self.resp, question=self.q_cb)
+        a1.selected_options.add(self.o1, self.o2)
+        QuestionResponse.objects.create(response=self.resp, question=self.q_txt, text_value="Hello")
+
+    def test_export_xlsx_content_summary_filters_and_history(self):
+        import tempfile
+        from pathlib import Path
+        import openpyxl
+        from django.test import override_settings
+        from .form_models import ExportFile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with override_settings(MEDIA_ROOT=tmp):
+                res = self.client.get(reverse("form_export_excel", args=[self.form.pk]))
+                self.assertEqual(res.status_code, 200)
+                self.assertIn("spreadsheetml", res["Content-Type"])
+                wb = openpyxl.load_workbook(io.BytesIO(res.content))
+                self.assertEqual(wb.sheetnames, ["Responses", "Summary"])
+                rows = list(wb["Responses"].iter_rows(values_only=True))
+                self.assertEqual(rows[0], ("Timestamp", "Respondent", "Skills", "Notes"))
+                self.assertEqual(rows[1][1], "alice@example.com")
+                self.assertEqual(rows[1][2], "Python, Django")
+                self.assertEqual(rows[1][3], "Hello")
+                sum_rows = list(wb["Summary"].iter_rows(values_only=True))
+                self.assertTrue(any(r[2] == "Python" and r[3] == 1 for r in sum_rows))
+
+                # Saved in MEDIA_ROOT/exports/<form_id>/ and ExportFile recorded
+                exp = ExportFile.objects.get(form=self.form)
+                self.assertTrue((Path(tmp) / exp.file_path).is_file())
+                dl = self.client.get(reverse("form_export_download", args=[self.form.pk, exp.pk]))
+                self.assertEqual(dl.status_code, 200)
+                dl.close()
+
+                # Section filter excludes Notes from Sec 2
+                res_s1 = self.client.get(reverse("form_export_excel", args=[self.form.pk]), {"section_id": self.s1.pk})
+                wb_s1 = openpyxl.load_workbook(io.BytesIO(res_s1.content))
+                self.assertEqual(list(wb_s1["Responses"].iter_rows(values_only=True))[0], ("Timestamp", "Respondent", "Skills"))
+
+                # Non-owner denied
+                self.client.force_login(self.other)
+                self.assertEqual(self.client.get(reverse("form_export_excel", args=[self.form.pk])).status_code, 404)
+                self.assertEqual(self.client.get(reverse("form_export_download", args=[self.form.pk, exp.pk])).status_code, 404)
+
+
+class SecurityRegressionTests(TestCase):
+    """Media exposure, dashboard XSS, leaderboard ownership, form-submit rate limit and one-response constraint."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.owner = make_user("sec_owner")
+        self.intruder = make_user("sec_intruder")
+
+    # ---- 1. private media is not public ------------------------------------------------
+    def test_private_media_folders_are_not_served_without_login(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp, override_settings(MEDIA_ROOT=tmp):
+            for rel in ("exports/1/a.xlsx", "imports/b.xlsx", "form_uploads/2026/12/c.pdf", "slides/2026/12/ok.png"):
+                f = Path(tmp) / rel
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(b"secret")
+            for rel in ("exports/1/a.xlsx", "imports/b.xlsx", "form_uploads/2026/12/c.pdf",
+                        "slides/../exports/1/a.xlsx", "slides/..%2Fexports/1/a.xlsx", "EXPORTS/1/a.xlsx",
+                        "slides\\..\\exports\\1\\a.xlsx"):
+                self.assertEqual(self.client.get("/media/" + rel).status_code, 404, rel)
+            ok = self.client.get("/media/slides/2026/12/ok.png")  # public images still work
+            self.assertEqual(ok.status_code, 200)
+            ok.close()  # release the file handle (needed on Windows before the folder is removed)
+
+    def test_respondent_upload_download_is_owner_only(self):
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .form_models import Form, FormSection, FormQuestion, FormResponse, QuestionResponse
+        with tempfile.TemporaryDirectory() as tmp, override_settings(MEDIA_ROOT=tmp):
+            form = Form.objects.create(owner=self.owner, title="Uploads")
+            sec = FormSection.objects.create(form=form, title="", order=0)
+            q = FormQuestion.objects.create(form=form, section=sec, question_type="file_upload", title="CV", order=0)
+            resp = FormResponse.objects.create(form=form, respondent_id="r1")
+            ans = QuestionResponse.objects.create(response=resp, question=q, file=SimpleUploadedFile("cv.pdf", b"%PDF-private"))
+            url = reverse("form_upload_download", args=[form.pk, ans.pk])
+            self.assertEqual(self.client.get(url).status_code, 302)  # anonymous: sent to login
+            self.client.force_login(self.intruder)
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.client.force_login(self.owner)
+            r = self.client.get(url)
+            self.assertEqual(r.status_code, 200)
+            self.assertIn("attachment", r["Content-Disposition"])
+            self.assertEqual(b"".join(r.streaming_content), b"%PDF-private")
+            r.close()
+            self.assertEqual(self.client.get("/media/" + ans.file.name).status_code, 404)
+            page = self.client.get(reverse("form_responses_view", args=[form.pk])).content.decode()
+            self.assertIn(url, page)
+            self.assertNotIn("/media/form_uploads", page)
+
+    # ---- 2. dashboard XSS ----------------------------------------------------------------
+    def test_responses_dashboard_cannot_be_broken_out_of_by_audience_text(self):
+        p = make_presentation(self.owner)
+        s = Slide.objects.create(presentation=p, type=Slide.TEXT, question="Say something", order=0)
+        evil = "</script><img src=x onerror=alert(1)>"
+        Participant.objects.create(presentation=p, pid="p1", nickname="x")
+        Response.objects.create(slide=s, participant_id="p1", text=evil)
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("presentation_responses", args=[p.pk])).content.decode()
+        self.assertNotIn(evil, page)
+        self.assertNotIn("<img src=x onerror", page)
+        raw = re.search(r'<script id="individual-data-json" type="application/json">(.*?)</script>', page, re.S).group(1)
+        data = json.loads(raw)  # still valid JSON, and the text survives intact
+        self.assertIn(evil, [a for row in data for a in row["answers"].values()])
+
+    # ---- 3. leaderboard owner check -------------------------------------------------------
+    def test_leaderboard_json_is_owner_only(self):
+        p = make_presentation(self.owner)
+        url = reverse("presentation_leaderboard_json", args=[p.pk])
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.intruder)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.owner)
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("leaderboard", r.json())
+
+    # ---- 4a. rate limit ---------------------------------------------------------------------
+    def _open_form(self, **kw):
+        from .form_models import Form, FormSection, FormQuestion
+        form = Form.objects.create(owner=self.owner, title="Open", status="published", **kw)
+        sec = FormSection.objects.create(form=form, title="", order=0)
+        q = FormQuestion.objects.create(form=form, section=sec, question_type="short_answer", title="Name", order=0)
+        return form, q
+
+    @override_settings(FORM_SUBMIT_MAX_PER_10MIN=3)
+    def test_public_form_submit_is_rate_limited_per_address(self):
+        from django.test import Client
+        from .form_models import FormResponse
+        form, q = self._open_form()
+        url = reverse("public_form_submit", args=[form.share_code])
+        for i in range(3):
+            self.assertEqual(Client().post(url, {f"question_{q.pk}": f"n{i}"}).status_code, 200)
+        r = Client().post(url, {f"question_{q.pk}": "spam"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(r.status_code, 429)
+        self.assertEqual(FormResponse.objects.filter(form=form).count(), 3)
+        # another address and another form are not affected
+        self.assertEqual(Client().post(url, {f"question_{q.pk}": "ok"}, REMOTE_ADDR="10.9.9.9").status_code, 200)
+        form2, q2 = self._open_form()
+        self.assertEqual(Client().post(reverse("public_form_submit", args=[form2.share_code]), {f"question_{q2.pk}": "ok"}).status_code, 200)
+
+    @override_settings(FORM_SUBMIT_MAX_PER_10MIN=1)
+    def test_rate_limit_does_not_block_owner_preview(self):
+        from .form_models import FormResponse
+        form, q = self._open_form()
+        url = reverse("public_form_submit", args=[form.share_code])
+        self.client.force_login(self.owner)
+        for _ in range(3):
+            r = self.client.post(url, {f"question_{q.pk}": "x", "is_preview": "1"})
+            self.assertEqual(r.status_code, 200)
+        self.assertEqual(FormResponse.objects.filter(form=form).count(), 0)
+
+    # ---- 4b. one response per person is enforced by the database ----------------------------
+    def test_database_refuses_a_second_response_for_the_same_respondent(self):
+        from django.db import IntegrityError, transaction
+        from .form_models import FormResponse
+        form, _ = self._open_form(limit_one_response=True)
+        FormResponse.objects.create(form=form, respondent_id="same", unique_key="psame")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            FormResponse.objects.create(form=form, respondent_id="same", unique_key="psame")
+        # rows without a key (forms that allow many responses) never collide
+        FormResponse.objects.create(form=form, respondent_id="same")
+        FormResponse.objects.create(form=form, respondent_id="same")
+
+    def test_simultaneous_duplicate_submit_is_stopped_by_the_constraint(self):
+        from django.test import Client
+        from .form_models import FormResponse
+        form, q = self._open_form(limit_one_response=True)
+        url = reverse("public_form_submit", args=[form.share_code])
+        c = Client()
+        self.assertEqual(c.post(url, {f"question_{q.pk}": "first"}).status_code, 200)
+        # Simulate the race: the "already submitted?" pre-check misses, the database must still refuse.
+        with patch("polls.forms_views._existing_response", return_value=None):
+            r = c.post(url, {f"question_{q.pk}": "second"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("already submitted", r.json()["message"])
+        self.assertEqual(FormResponse.objects.filter(form=form).count(), 1)
+
+    def test_forms_that_allow_many_responses_still_accept_them(self):
+        from django.test import Client
+        from .form_models import FormResponse
+        form, q = self._open_form()
+        url = reverse("public_form_submit", args=[form.share_code])
+        c = Client()
+        for i in range(3):
+            self.assertEqual(c.post(url, {f"question_{q.pk}": f"v{i}"}).status_code, 200)
+        self.assertEqual(FormResponse.objects.filter(form=form).count(), 3)

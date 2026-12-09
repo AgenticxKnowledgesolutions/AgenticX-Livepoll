@@ -1,4 +1,5 @@
 {% extends "polls/base.html" %}
+{% load static %}
 {% block title %}{{ form.title }} · Form editor · AgenticX Polls{% endblock %}
 
 {% block content %}
@@ -6,26 +7,43 @@
 <div id="form-editor-app" class="fe-shell" data-pk="{{ form.pk }}" data-theme="{{ form.theme_preset }}">
 
   <div class="form-editor-topbar fe-topbar">
-    <div class="fe-topbar-left">
-      <a href="{% url 'forms_dashboard' %}" class="fe-back">← Forms</a>
-      <input type="text" id="topbar-title-input" class="fe-title-input" value="{{ form.title }}" placeholder="Untitled form" aria-label="Form title" maxlength="255">
-      <span id="save-status-badge" class="fe-save" role="status" aria-live="polite">Saved</span>
+    <div class="fe-topbar-main">
+      <div class="fe-topbar-left">
+        <a href="{% url 'forms_dashboard' %}" class="fe-back" title="Back to Forms">← Forms</a>
+        <input type="text" id="topbar-title-input" class="fe-title-input" value="{{ form.title }}" placeholder="Untitled form" aria-label="Form title" maxlength="255">
+        <button type="button" class="fe-icon-btn fe-folder-btn" onclick="openFolderModal()" title="Move to folder" aria-label="Move to folder">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        </button>
+        <span class="fe-save-wrap">
+          <svg class="fe-cloud-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.4-8.98A5.5 5.5 0 0 1 17.3 7.5 4 4 0 0 1 18 15.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m9.5 14.5 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="save-status-badge" class="fe-save" role="status" aria-live="polite">Saved</span>
+        </span>
+      </div>
+
+      <div class="form-editor-topbar-actions fe-actions">
+        <button type="button" class="fe-icon-btn" onclick="openThemeModal()" title="Customize theme" aria-label="Customize theme">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18 1.8 1.8 0 0 0 1.8-1.8c0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2a1.8 1.8 0 0 1 1.8-1.8H17a4 4 0 0 0 4-4c0-4.9-4.1-8-9-8z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="7.5" cy="11.5" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7.5" r="1.2" fill="currentColor"/><circle cx="14.5" cy="7.5" r="1.2" fill="currentColor"/><circle cx="16.5" cy="11.5" r="1.2" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="fe-icon-btn" id="topbar-undo-btn" onclick="performUndo()" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="fe-icon-btn" id="topbar-redo-btn" onclick="performRedo()" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="fe-icon-btn" onclick="copyDirectShareLink()" title="Copy responder link" aria-label="Copy responder link">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="fe-icon-btn" onclick="openImportModal()" title="Import questions" aria-label="Import questions">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v5h5M12 17v-6M9.5 13.5 12 11l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button type="button" class="btn small" id="publish-toggle-btn" onclick="openShareModal()">{% if form.status == 'published' %}Published{% else %}Publish{% endif %}</button>
+      </div>
     </div>
 
     <div class="form-editor-topbar-tabs fe-tabs">
       <button type="button" class="tab-btn is-active" id="tab-questions-btn" onclick="switchEditorTab('questions')">Questions</button>
-      <a href="{% url 'form_responses_view' form.pk %}">Responses <span class="fe-count">{{ form.response_count }}</span></a>
+      <a href="{% url 'form_responses_view' form.pk %}" target="_blank" rel="noopener">Responses <span class="fe-count">{{ form.response_count }}</span></a>
       <button type="button" class="tab-btn" id="tab-settings-btn" onclick="openSettingsModal()">Settings</button>
-    </div>
-
-    <div class="form-editor-topbar-actions fe-actions">
-      <button type="button" class="btn secondary small" id="topbar-undo-btn" onclick="performUndo()" title="Undo (Ctrl+Z)" disabled>Undo</button>
-      <button type="button" class="btn secondary small" id="topbar-redo-btn" onclick="performRedo()" title="Redo (Ctrl+Y)" disabled>Redo</button>
-      <button type="button" class="btn secondary small" onclick="openThemeModal()">Theme</button>
-      <button type="button" class="btn secondary small" onclick="openImportModal()">Import</button>
-      <button type="button" class="btn secondary small" onclick="openPreviewModal()">Preview</button>
-      <a class="btn secondary small" id="present-form-btn" href="{% url 'form_present' form.pk %}" target="_blank" rel="noopener" title="Show the join QR code and live results on a big screen">Present</a>
-      <button type="button" class="btn small" id="publish-toggle-btn" onclick="openShareModal()">{% if form.status == 'published' %}Live · Share{% else %}Publish &amp; share{% endif %}</button>
     </div>
   </div>
 
@@ -165,12 +183,27 @@
       <button type="button" class="share-tab-btn" id="tab-btn-embed" onclick="switchShareTab('embed')">Embed</button>
     </div>
     <div id="share-content-link" class="share-tab-content">
-      <label class="fe-label" for="share-link-input">Public link</label>
-      <div class="fe-copyrow">
-        <input type="text" id="share-link-input" readonly value="{{ public_url }}">
-        <button type="button" class="btn small" id="copy-share-btn" onclick="copyShareUrl()">Copy</button>
+      <div class="fe-link-card">
+        <div class="fe-link-card-head">
+          <label class="fe-label" for="share-link-input">Responder link</label>
+          <span class="fe-code-pill">Code: {{ form.share_code }}</span>
+        </div>
+        <div class="fe-copyrow">
+          <input type="text" id="share-link-input" readonly value="{{ public_url }}">
+          <button type="button" class="btn small" id="copy-share-btn" onclick="copyShareUrl()">Copy</button>
+          <a class="btn secondary small" href="{% url 'public_form_view' form.share_code %}" target="_blank" rel="noopener">Open</a>
+        </div>
       </div>
-      <a class="fe-link" href="{% url 'public_form_view' form.share_code %}" target="_blank" rel="noopener">Open the live form</a>
+      <div class="fe-link-card">
+        <div class="fe-link-card-head">
+          <label class="fe-label" for="share-present-input">Live present &amp; QR screen</label>
+        </div>
+        <div class="fe-copyrow">
+          <input type="text" id="share-present-input" readonly value="{{ request.scheme }}://{{ request.get_host }}{% url 'form_present' form.pk %}">
+          <button type="button" class="btn secondary small" id="copy-present-btn" onclick="copyPresentUrl()">Copy</button>
+          <a class="btn secondary small" href="{% url 'form_present' form.pk %}" target="_blank" rel="noopener">Open</a>
+        </div>
+      </div>
     </div>
     <div id="share-content-qr" class="share-tab-content fe-center" hidden>
       <img class="fe-qr" src="{% url 'form_qr_code' form.pk %}" alt="QR code for the form link" width="180" height="180" loading="lazy">
@@ -188,33 +221,90 @@
   </div>
 </div>
 
+<!-- MOVE TO FOLDER -->
+<div id="folder-modal" class="fe-modal" hidden role="dialog" aria-modal="true" aria-labelledby="folder-modal-title">
+  <div class="fe-modal-box fe-modal-sm">
+    <div class="fe-modal-head">
+      <h2 id="folder-modal-title">Move "<span id="folder-form-name">{{ form.title }}</span>"</h2>
+      <button type="button" class="fe-x" onclick="closeFolderModal()" aria-label="Close folder dialog">✕</button>
+    </div>
+    <div class="fe-folder-loc">
+      <span>Current location:</span>
+      <span class="fe-folder-pill" id="folder-current-loc">{{ form.folder.name|default:"My Forms" }}</span>
+    </div>
+    <div class="fe-folder-list" id="folder-list-box"></div>
+    <div class="fe-folder-new">
+      <input type="text" id="new-folder-name-input" placeholder="New folder name…" maxlength="120" aria-label="New folder name">
+      <button type="button" class="btn secondary small" onclick="createNewFolder()">Create &amp; move</button>
+    </div>
+    <p class="fe-form-error" id="folder-error" hidden></p>
+    <div class="fe-modal-foot">
+      <a class="fe-link" href="{% url 'form_responses_view' form.pk %}?tab=exports" target="_blank" rel="noopener" style="margin-right:auto">Saved exports</a>
+      <button type="button" class="btn secondary small" onclick="closeFolderModal()">Cancel</button>
+      <button type="button" class="btn small" id="folder-move-btn" onclick="moveFormToFolder()" disabled>Move</button>
+    </div>
+  </div>
+</div>
+
 <!-- IMPORT -->
 <div id="import-modal" class="fe-modal" hidden role="dialog" aria-modal="true" aria-labelledby="import-title">
-  <div class="fe-modal-box fe-modal-sm">
+  <div class="fe-modal-box">
     <div class="fe-modal-head">
       <h2 id="import-title">Import questions</h2>
       <button type="button" class="fe-x" onclick="closeImportModal()" aria-label="Close import">✕</button>
     </div>
-    {% if other_forms %}
-      <p class="fe-muted">Copies every question from the form you pick to the end of this form.</p>
-      <div class="fe-import-list">
-        {% for oform in other_forms %}
-          <label class="fe-import-item"><input type="radio" name="source_form_id" value="{{ oform.pk }}"><span><strong>{{ oform.title }}</strong><small>{{ oform.question_total }} question{{ oform.question_total|pluralize }}</small></span></label>
-        {% endfor %}
+    <div class="fe-subtabs" role="tablist">
+      <button type="button" class="tab-btn is-active" id="imp-tab-excel" onclick="switchImportTab('excel')">From Excel (.xlsx)</button>
+      <button type="button" class="tab-btn" id="imp-tab-form" onclick="switchImportTab('form')">From another form</button>
+    </div>
+
+    <div id="imp-panel-excel">
+      <p class="fe-muted">Upload an <code>.xlsx</code> file (max 5 MB) with columns: <strong>Section, Question, Type, Options, Required, Go To Section</strong>. <a href="{% url 'form_import_excel_template' form.pk %}" download>Download sample template</a></p>
+      <div class="fe-excel-upload-row">
+        <input type="file" id="excel-import-file" accept=".xlsx" aria-label="Choose Excel file">
+        <button type="button" class="btn secondary small" id="excel-preview-btn" onclick="previewExcelImport()">Upload &amp; Preview</button>
       </div>
-      <p class="fe-form-error" id="import-error" hidden></p>
+      <p class="fe-form-error" id="excel-import-error" hidden></p>
+      <div id="excel-preview-wrap" hidden>
+        <p id="excel-preview-summary" class="fe-muted"></p>
+        <div class="fe-excel-table-wrap">
+          <table class="fe-excel-table">
+            <thead>
+              <tr><th>Row</th><th>Section</th><th>Question</th><th>Type</th><th>Options</th><th>Required</th><th>Go To Section</th><th>Status</th></tr>
+            </thead>
+            <tbody id="excel-preview-body"></tbody>
+          </table>
+        </div>
+      </div>
       <div class="fe-modal-foot">
         <button type="button" class="btn secondary small" onclick="closeImportModal()">Cancel</button>
-        <button type="button" class="btn small" id="import-submit-btn" onclick="submitImport()">Import</button>
+        <button type="button" class="btn small" id="excel-confirm-btn" onclick="confirmExcelImport()" hidden>Confirm &amp; Import Valid Rows</button>
       </div>
-    {% else %}
-      <p class="fe-muted">You have no other forms to import from yet.</p>
-      <div class="fe-modal-foot"><button type="button" class="btn secondary small" onclick="closeImportModal()">Close</button></div>
-    {% endif %}
+    </div>
+
+    <div id="imp-panel-form" hidden>
+      {% if other_forms %}
+        <p class="fe-muted">Copies every question from the form you pick to the end of this form.</p>
+        <div class="fe-import-list">
+          {% for oform in other_forms %}
+            <label class="fe-import-item"><input type="radio" name="source_form_id" value="{{ oform.pk }}"><span><strong>{{ oform.title }}</strong><small>{{ oform.question_total }} question{{ oform.question_total|pluralize }}</small></span></label>
+          {% endfor %}
+        </div>
+        <p class="fe-form-error" id="import-error" hidden></p>
+        <div class="fe-modal-foot">
+          <button type="button" class="btn secondary small" onclick="closeImportModal()">Cancel</button>
+          <button type="button" class="btn small" id="import-submit-btn" onclick="submitImport()">Import</button>
+        </div>
+      {% else %}
+        <p class="fe-muted">You have no other forms to import from yet.</p>
+        <div class="fe-modal-foot"><button type="button" class="btn secondary small" onclick="closeImportModal()">Close</button></div>
+      {% endif %}
+    </div>
   </div>
 </div>
 
 {{ form_structure_json|json_script:"form-structure-data" }}
+<script src="{% static 'polls/js/sortable.min.js' %}"></script>
 <script>
 let FORM_DATA = JSON.parse(document.getElementById('form-structure-data').textContent);
 const CSRF = '{{ csrf_token }}';
@@ -254,7 +344,8 @@ const ICON = {
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
-  phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3h3l1.5 4.5-2 1.3a12 12 0 0 0 6.1 6.1l1.3-2 4.5 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'
+  phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3h3l1.5 4.5-2 1.3a12 12 0 0 0 6.1 6.1l1.3-2 4.5 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.5" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="18.5" r="1.7" fill="currentColor"/></svg>'
 };
 
 function renderFormStructure() {
@@ -265,13 +356,14 @@ function renderFormStructure() {
     const qs = (s.questions || []).map((q, qIdx) => questionCardHtml(sIdx, qIdx, q)).join('');
     const empty = (s.questions || []).length ? '' : '<div class="fe-drop-empty" data-drop-section="' + sIdx + '">No questions in this section yet. Drag one here or use Add question.</div>';
     const after = many ? sectionAfterHtml(s, sIdx) : '';
-    return '<section class="fe-section" data-s="' + sIdx + '">' + head + '<div class="fe-qlist" data-s="' + sIdx + '">' + qs + empty + '</div>' + after + '</section>';
+    return '<section class="fe-section" data-s="' + sIdx + '" data-section-id="' + esc(s.id) + '">' + head + '<div class="fe-qlist" data-s="' + sIdx + '" data-section-id="' + esc(s.id) + '">' + qs + empty + '</div>' + after + '</section>';
   }).join('');
   if (active) {
     const card = container.querySelector('.fe-q[data-s="' + active.s + '"][data-q="' + active.q + '"]');
     if (card) card.classList.add('is-active');
   }
   placeAddbar();
+  initSortables();
 }
 
 // Desktop: the Add question / Add section bar follows the mouse pointer beside the question under it,
@@ -333,10 +425,11 @@ function sectionHeadHtml(s, sIdx) {
   const isLast = sIdx === n - 1;
   return '<div class="fe-sec-head">' +
     '<div class="fe-sec-top-row">' +
-      '<div class="fe-sec-tag">Section ' + (sIdx + 1) + ' of ' + n + '</div>' +
+      '<div class="fe-sec-tag"><span class="fe-sec-drag" title="Drag to reorder section" aria-hidden="true">' + ICON.drag + '</span> Section ' + (sIdx + 1) + ' of ' + n + '</div>' +
       '<div class="fe-sec-tools">' +
         '<button type="button" class="fe-icon-btn" data-act="sec-up" aria-label="Move section up"' + (sIdx === 0 ? ' disabled' : '') + '>' + ICON.up + '</button>' +
         '<button type="button" class="fe-icon-btn" data-act="sec-down" aria-label="Move section down"' + (isLast ? ' disabled' : '') + '>' + ICON.down + '</button>' +
+        '<button type="button" class="fe-icon-btn" data-act="sec-dup" title="Duplicate section" aria-label="Duplicate section ' + (sIdx + 1) + '">' + ICON.copy + '</button>' +
         '<button type="button" class="fe-icon-btn is-danger" data-act="sec-del" aria-label="Delete section ' + (sIdx + 1) + '">' + ICON.trash + '</button>' +
       '</div>' +
     '</div>' +
@@ -424,12 +517,8 @@ function suggestion(q) {
 
 function questionCardHtml(sIdx, qIdx, q) {
   const s = sec(sIdx);
-  const firstOverall = sIdx === 0 && qIdx === 0;
-  const lastOverall = sIdx === FORM_DATA.sections.length - 1 && qIdx === s.questions.length - 1;
   const showKey = FORM_DATA.is_quiz && CHOICE.includes(q.question_type);
-  const moveSel = FORM_DATA.sections.length > 1 ? '<label class="fe-inline">Section <select data-f="move_section" aria-label="Move question to section">' +
-    FORM_DATA.sections.map((x, i) => '<option value="' + i + '"' + (i === sIdx ? ' selected' : '') + '>' + (i + 1) + '</option>').join('') + '</select></label>' : '';
-  return '<div class="fe-card fe-q' + (q._key ? ' is-key' : '') + '" data-s="' + sIdx + '" data-q="' + qIdx + '">' +
+  return '<div class="fe-card fe-q' + (q._key ? ' is-key' : '') + '" data-s="' + sIdx + '" data-q="' + qIdx + '" data-question-id="' + esc(q.id) + '">' +
     '<div class="fe-drag" title="Drag to reorder" aria-hidden="true">' + ICON.drag + '</div>' +
     '<div class="fe-q-top">' +
       '<input class="fe-q-title" data-f="title" value="' + esc(q.title) + '" placeholder="Question" aria-label="Question ' + (qIdx + 1) + ' text">' +
@@ -439,16 +528,17 @@ function questionCardHtml(sIdx, qIdx, q) {
     suggestion(q) +
     '<div class="fe-q-body">' + bodyHtml(q, sIdx) + '</div>' +
     (q._key && showKey ? keyHtml(q) : '') +
-    (q._more ? moreHtml(q) : '') +
     '<div class="fe-q-foot">' +
       (showKey ? '<button type="button" class="fe-chip' + (q._key ? ' is-on' : '') + '" data-act="key">Answer key · ' + (q.quiz_points || 0) + ' pt</button>' : '') +
-      '<span class="fe-spacer"></span>' + moveSel +
-      '<button type="button" class="fe-icon-btn" data-act="up" aria-label="Move question up"' + (firstOverall ? ' disabled' : '') + '>' + ICON.up + '</button>' +
-      '<button type="button" class="fe-icon-btn" data-act="down" aria-label="Move question down"' + (lastOverall ? ' disabled' : '') + '>' + ICON.down + '</button>' +
-      '<button type="button" class="fe-icon-btn" data-act="dup" aria-label="Duplicate question">' + ICON.copy + '</button>' +
-      '<button type="button" class="fe-icon-btn is-danger" data-act="del" aria-label="Delete question">' + ICON.trash + '</button>' +
-      '<label class="fe-switch"><input type="checkbox" data-f="required"' + (q.is_required ? ' checked' : '') + '> Required</label>' +
-      '<button type="button" class="fe-chip' + (q._more ? ' is-on' : '') + '" data-act="more" aria-expanded="' + (q._more ? 'true' : 'false') + '">More</button>' +
+      '<span class="fe-spacer"></span>' +
+      '<button type="button" class="fe-icon-btn" data-act="dup" title="Duplicate" aria-label="Duplicate question">' + ICON.copy + '</button>' +
+      '<button type="button" class="fe-icon-btn" data-act="del" title="Delete" aria-label="Delete question">' + ICON.trash + '</button>' +
+      '<span class="fe-foot-divider" aria-hidden="true"></span>' +
+      '<label class="fe-switch fe-toggle"><span>Required</span><input type="checkbox" data-f="required"' + (q.is_required ? ' checked' : '') + '><span class="fe-toggle-track" aria-hidden="true"></span></label>' +
+      '<div class="fe-more-wrap">' +
+        '<button type="button" class="fe-icon-btn' + (q._more ? ' is-on' : '') + '" data-act="more" title="More options" aria-label="More options" aria-expanded="' + (q._more ? 'true' : 'false') + '">' + ICON.dots + '</button>' +
+        (q._more ? moreHtml(q, sIdx, qIdx) : '') +
+      '</div>' +
     '</div></div>';
 }
 
@@ -532,22 +622,26 @@ function keyHtml(q) {
 
 function moreHtml(q) {
   const t = q.question_type;
-  let html = '<div class="fe-more">';
-  html += '<label class="fe-check"><input type="checkbox" data-f="show_desc"' + ((q.description || q._desc) ? ' checked' : '') + '> Description</label>';
-  if (CHOICE.includes(t)) html += '<label class="fe-check"><input type="checkbox" data-f="shuffle_options"' + (q.shuffle_options ? ' checked' : '') + '> Shuffle option order</label>';
-  if (canBranch(q)) html += '<label class="fe-check"><input type="checkbox" data-f="branching"' + (usesBranching(q) ? ' checked' : '') + '> Go to section based on answer</label>';
+  let html = '<div class="fe-more-menu" role="menu">';
+  html += '<div class="fe-more-head">Show</div>';
+  html += '<label class="fe-more-item"><input type="checkbox" data-f="show_desc"' + ((q.description || q._desc) ? ' checked' : '') + '> <span>Description</span></label>';
+  if (canBranch(q)) html += '<label class="fe-more-item"><input type="checkbox" data-f="branching"' + (usesBranching(q) ? ' checked' : '') + '> <span>Go to section based on answer</span></label>';
+  if (CHOICE.includes(t)) html += '<label class="fe-more-item"><input type="checkbox" data-f="shuffle_options"' + (q.shuffle_options ? ' checked' : '') + '> <span>Shuffle option order</span></label>';
+
+  let extras = '';
   if (t === 'short_answer') {
-    html += '<label class="fe-inline">Response validation <select data-f="validation_type">' +
+    extras += '<label class="fe-more-field"><span>Response validation</span><select data-f="validation_type">' +
       [['', 'None'], ['number', 'Number'], ['email', 'Email'], ['phone', 'Phone number'], ['url', 'Link (URL)']].map(([v, l]) => '<option value="' + v + '"' + ((q.validation_type || '') === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>';
   }
   if (t === 'short_answer' || t === 'paragraph') {
-    html += '<label class="fe-inline">Min characters <input type="number" min="0" data-f="min_length" value="' + (q.min_length || '') + '"></label>' +
-      '<label class="fe-inline">Max characters <input type="number" min="0" data-f="max_length" value="' + (q.max_length || '') + '"></label>';
+    extras += '<div class="fe-more-pair"><label class="fe-more-field"><span>Min chars</span><input type="number" min="0" data-f="min_length" value="' + (q.min_length || '') + '"></label>' +
+      '<label class="fe-more-field"><span>Max chars</span><input type="number" min="0" data-f="max_length" value="' + (q.max_length || '') + '"></label></div>';
   }
   if (t === 'checkboxes') {
-    html += '<label class="fe-inline">Select at least <input type="number" min="0" data-f="min_selections" value="' + (q.min_selections || '') + '"></label>' +
-      '<label class="fe-inline">Select at most <input type="number" min="0" data-f="max_selections" value="' + (q.max_selections || '') + '"></label>';
+    extras += '<div class="fe-more-pair"><label class="fe-more-field"><span>Min select</span><input type="number" min="0" data-f="min_selections" value="' + (q.min_selections || '') + '"></label>' +
+      '<label class="fe-more-field"><span>Max select</span><input type="number" min="0" data-f="max_selections" value="' + (q.max_selections || '') + '"></label></div>';
   }
+  if (extras) html += '<div class="fe-more-sep"></div>' + extras;
   return html + '</div>';
 }
 
@@ -780,6 +874,7 @@ container.addEventListener('click', e => {
   const secEl = btn.closest('.fe-section');
   if (act === 'sec-up') return moveSection(+secEl.dataset.s, -1);
   if (act === 'sec-down') return moveSection(+secEl.dataset.s, 1);
+  if (act === 'sec-dup') return duplicateSection(+secEl.dataset.s);
   if (act === 'sec-del') return deleteSection(+secEl.dataset.s);
   if (act === 'sec-add-q') {
     const targetSecIdx = +secEl.dataset.s;
@@ -838,47 +933,110 @@ container.addEventListener('keydown', e => {
   focusCard(sIdx, qIdx, '.fe-opt[data-o="' + at + '"] input', true);
 });
 
-/* drag and drop (mouse / pen); arrow buttons and the section picker cover touch and keyboard */
-let dragFrom = null;
-container.addEventListener('pointerdown', e => {
-  const handle = e.target.closest('.fe-drag');
-  if (handle) handle.closest('.fe-q').setAttribute('draggable', 'true');
-});
-container.addEventListener('dragstart', e => {
-  const card = e.target.closest('.fe-q');
-  if (!card) return;
-  dragFrom = { s: +card.dataset.s, q: +card.dataset.q };
-  e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', 'question');
-  card.classList.add('is-dragging');
-});
-container.addEventListener('dragover', e => {
-  if (!dragFrom) return;
-  const card = e.target.closest('.fe-q');
-  const empty = e.target.closest('.fe-drop-empty');
-  if (!card && !empty) return;
-  e.preventDefault();
-  container.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-into'));
-  if (empty) return empty.classList.add('drop-into');
-  const r = card.getBoundingClientRect();
-  card.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
-});
-container.addEventListener('drop', e => {
-  if (!dragFrom) return;
-  e.preventDefault();
-  const card = e.target.closest('.fe-q');
-  const empty = e.target.closest('.fe-drop-empty');
-  const from = dragFrom;
-  dragFrom = null;
-  if (empty) return moveQuestionTo(from, +empty.dataset.dropSection, 0);
-  if (!card) return;
-  const r = card.getBoundingClientRect();
-  const toS = +card.dataset.s;
-  const toQ = +card.dataset.q + (e.clientY < r.top + r.height / 2 ? 0 : 1);
-  if (from.s === toS && (toQ === from.q || toQ === from.q + 1)) return renderFormStructure();
-  moveQuestionTo(from, toS, toQ);
-});
-container.addEventListener('dragend', () => { dragFrom = null; renderFormStructure(); });
+function duplicateSection(sIdx) {
+  const src = sec(sIdx);
+  if (!src) return;
+  const copy = JSON.parse(JSON.stringify(src));
+  copy.id = tid('sec_');
+  copy.title = (src.title || 'Section') + ' (copy)';
+  (copy.questions || []).forEach(q => {
+    q.id = tid('q_');
+    (q.options || []).forEach(o => { o.id = tid('opt_'); });
+    (q.rows || []).forEach(r => { r.id = tid('r_'); });
+    (q.columns || []).forEach(c => { c.id = tid('c_'); });
+  });
+  FORM_DATA.sections.splice(sIdx + 1, 0, copy);
+  active = null;
+  changed(true);
+}
+
+/* SortableJS drag and drop for sections and questions (across sections) */
+let sortableInstances = [];
+
+function syncOrderFromDom() {
+  const secById = {};
+  const qById = {};
+  FORM_DATA.sections.forEach(s => {
+    secById[String(s.id)] = s;
+    (s.questions || []).forEach(q => { qById[String(q.id)] = q; });
+  });
+  const nextSections = [];
+  container.querySelectorAll(':scope > .fe-section').forEach(secEl => {
+    const s = secById[String(secEl.dataset.sectionId)];
+    if (!s) return;
+    const qs = [];
+    secEl.querySelectorAll('.fe-qlist > .fe-q').forEach(qEl => {
+      const q = qById[String(qEl.dataset.questionId)];
+      if (q) qs.push(q);
+    });
+    s.questions = qs;
+    nextSections.push(s);
+  });
+  if (nextSections.length === FORM_DATA.sections.length) {
+    FORM_DATA.sections = nextSections;
+  }
+}
+
+function persistReorder() {
+  const hasTemp = FORM_DATA.sections.some(s => isTemp(real(s.id)) || (s.questions || []).some(q => isTemp(real(q.id))));
+  if (hasTemp) {
+    return scheduleSave();
+  }
+  setBadge('Saving…', 'saving');
+  fetch('{% url "form_reorder_api" form.pk %}', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+    body: JSON.stringify({
+      sections: FORM_DATA.sections.map(s => ({
+        id: real(s.id),
+        question_ids: (s.questions || []).map(q => real(q.id))
+      }))
+    })
+  })
+    .then(r => r.json())
+    .then(d => {
+      if (d.status === 'ok') { setBadge('Saved', 'saved'); recordHistory(); }
+      else setBadge('Error saving', 'error');
+    })
+    .catch(() => setBadge('Error saving', 'error'));
+}
+
+function initSortables() {
+  sortableInstances.forEach(inst => { try { inst.destroy(); } catch (e) {} });
+  sortableInstances = [];
+  if (typeof Sortable === 'undefined') return;
+
+  if (FORM_DATA.sections.length > 1) {
+    sortableInstances.push(Sortable.create(container, {
+      handle: '.fe-sec-drag',
+      draggable: '.fe-section',
+      animation: 150,
+      ghostClass: 'is-dragging',
+      onEnd: () => {
+        syncOrderFromDom();
+        active = null;
+        renderFormStructure();
+        persistReorder();
+      }
+    }));
+  }
+
+  container.querySelectorAll('.fe-qlist').forEach(qlist => {
+    sortableInstances.push(Sortable.create(qlist, {
+      group: 'questions',
+      handle: '.fe-drag',
+      draggable: '.fe-q',
+      animation: 150,
+      ghostClass: 'is-dragging',
+      onEnd: () => {
+        syncOrderFromDom();
+        active = null;
+        renderFormStructure();
+        persistReorder();
+      }
+    }));
+  });
+}
 
 /* ---------------- title / description ---------------- */
 const topbarTitleInput = document.getElementById('topbar-title-input');
@@ -1121,7 +1279,7 @@ function updateShareModalStatusUi() {
   document.getElementById('share-status-desc').textContent = live ? 'Anyone with the link can respond.' : 'The link shows "not accepting responses" until you publish.';
   document.getElementById('share-modal-publish-btn').textContent = live ? 'Move to draft' : 'Publish now';
   const top = document.getElementById('publish-toggle-btn');
-  top.textContent = live ? 'Live · Share' : 'Publish & share';
+  top.textContent = live ? 'Published' : 'Publish';
   top.classList.toggle('is-live', live);
 }
 function togglePublishFromModal() {
@@ -1147,10 +1305,175 @@ function copyText(id, btn) {
   if (btn) { const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = t; }, 1600); }
 }
 function copyShareUrl() { copyText('share-link-input', document.getElementById('copy-share-btn')); }
+function copyPresentUrl() { copyText('share-present-input', document.getElementById('copy-present-btn')); }
+function copyDirectShareLink() {
+  const url = document.getElementById('share-link-input').value;
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject())
+    .then(() => showToast('Responder link copied!'))
+    .catch(() => { copyText('share-link-input'); showToast('Responder link copied!'); });
+}
 function copyEmbedCode() { copyText('share-embed-input'); showToast('Embed code copied.'); }
 
-function openImportModal() { const e = document.getElementById('import-error'); if (e) e.hidden = true; openModal('import-modal'); }
+let currentFolderId = {{ form.folder_id|default:"null" }};
+let selectedFolderId = currentFolderId;
+let folderItems = [];
+
+function renderFolderList() {
+  const box = document.getElementById('folder-list-box');
+  const moveBtn = document.getElementById('folder-move-btn');
+  const rows = [{ id: null, name: 'My Forms (Root)', count: '' }].concat(folderItems);
+  box.innerHTML = rows.map(f => {
+    const isSel = String(selectedFolderId) === String(f.id);
+    return '<button type="button" class="fe-folder-row' + (isSel ? ' is-selected' : '') + '" onclick="selectFolder(' + (f.id === null ? 'null' : f.id) + ')">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" fill="currentColor" opacity=".82"/></svg>' +
+      '<span>' + esc(f.name) + '</span>' +
+      (f.count !== '' ? '<small>' + f.count + '</small>' : '') +
+      '</button>';
+  }).join('');
+  moveBtn.disabled = String(selectedFolderId) === String(currentFolderId);
+}
+function selectFolder(id) {
+  selectedFolderId = id;
+  renderFolderList();
+}
+function openFolderModal() {
+  document.getElementById('folder-form-name').textContent = FORM_DATA.title || 'Untitled form';
+  document.getElementById('folder-error').hidden = true;
+  document.getElementById('new-folder-name-input').value = '';
+  selectedFolderId = currentFolderId;
+  openModal('folder-modal');
+  fetch('{% url "form_folder_api" form.pk %}')
+    .then(r => r.json())
+    .then(d => {
+      if (d.status === 'ok') {
+        currentFolderId = d.folder_id;
+        selectedFolderId = currentFolderId;
+        folderItems = d.folders || [];
+        document.getElementById('folder-current-loc').textContent = d.folder_name || 'My Forms';
+        renderFolderList();
+      }
+    })
+    .catch(() => {});
+}
+function closeFolderModal() { closeModal('folder-modal'); }
+function _saveFolderMove(payload) {
+  const err = document.getElementById('folder-error');
+  err.hidden = true;
+  fetch('{% url "form_folder_api" form.pk %}', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+    body: JSON.stringify(payload)
+  })
+    .then(r => r.json())
+    .then(d => {
+      if (d.status === 'ok') {
+        currentFolderId = d.folder_id;
+        selectedFolderId = d.folder_id;
+        folderItems = d.folders || [];
+        document.getElementById('folder-current-loc').textContent = d.folder_name || 'My Forms';
+        closeFolderModal();
+        showToast('Moved to "' + (d.folder_name || 'My Forms') + '".');
+      } else {
+        err.textContent = d.message || 'Could not move form.';
+        err.hidden = false;
+      }
+    })
+    .catch(() => { err.textContent = 'Network error.'; err.hidden = false; });
+}
+function moveFormToFolder() { _saveFolderMove({ folder_id: selectedFolderId }); }
+function createNewFolder() {
+  const input = document.getElementById('new-folder-name-input');
+  const err = document.getElementById('folder-error');
+  const name = (input.value || '').trim();
+  if (!name) { err.textContent = 'Enter a folder name.'; err.hidden = false; return; }
+  _saveFolderMove({ new_folder_name: name });
+}
+
+let excelImportToken = null;
+function switchImportTab(tab) {
+  const isExcel = tab === 'excel';
+  document.getElementById('imp-tab-excel').classList.toggle('is-active', isExcel);
+  document.getElementById('imp-tab-form').classList.toggle('is-active', !isExcel);
+  document.getElementById('imp-panel-excel').hidden = !isExcel;
+  document.getElementById('imp-panel-form').hidden = isExcel;
+}
+function openImportModal() {
+  const e = document.getElementById('import-error'); if (e) e.hidden = true;
+  const ee = document.getElementById('excel-import-error'); if (ee) ee.hidden = true;
+  const pw = document.getElementById('excel-preview-wrap'); if (pw) pw.hidden = true;
+  const cb = document.getElementById('excel-confirm-btn'); if (cb) cb.hidden = true;
+  excelImportToken = null;
+  switchImportTab('excel');
+  openModal('import-modal');
+}
 function closeImportModal() { closeModal('import-modal'); }
+function previewExcelImport() {
+  const fileInput = document.getElementById('excel-import-file');
+  const err = document.getElementById('excel-import-error');
+  const wrap = document.getElementById('excel-preview-wrap');
+  const tbody = document.getElementById('excel-preview-body');
+  const summary = document.getElementById('excel-preview-summary');
+  const confirmBtn = document.getElementById('excel-confirm-btn');
+  err.hidden = true;
+  wrap.hidden = true;
+  confirmBtn.hidden = true;
+  excelImportToken = null;
+  if (!fileInput.files || !fileInput.files[0]) {
+    err.textContent = 'Please choose an .xlsx file first.';
+    err.hidden = false;
+    return;
+  }
+  const body = new FormData();
+  body.append('file', fileInput.files[0]);
+  fetch('{% url "form_import_excel_preview" form.pk %}', {
+    method: 'POST',
+    headers: { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest' },
+    body
+  })
+    .then(r => r.json())
+    .then(d => {
+      if (d.status !== 'ok') {
+        err.textContent = d.message || 'Could not parse Excel file.';
+        err.hidden = false;
+        return;
+      }
+      excelImportToken = d.token;
+      summary.textContent = d.valid_count + ' valid row' + (d.valid_count === 1 ? '' : 's') + ', ' + d.error_count + ' error' + (d.error_count === 1 ? '' : 's') + '.';
+      tbody.innerHTML = (d.rows || []).map(r => (
+        '<tr class="' + (r.valid ? 'is-valid' : 'is-invalid') + '">' +
+        '<td>' + r.row_num + '</td>' +
+        '<td>' + esc(r.section) + '</td>' +
+        '<td>' + esc(r.question) + '</td>' +
+        '<td>' + esc(r.type) + '</td>' +
+        '<td>' + esc((r.options || []).join(', ')) + '</td>' +
+        '<td>' + (r.required ? 'Yes' : 'No') + '</td>' +
+        '<td>' + esc(r.go_to_section || '') + '</td>' +
+        '<td>' + (r.valid ? '<span class="fe-badge-ok">Valid</span>' : '<span class="fe-badge-err">' + esc((r.errors || []).join(' ')) + '</span>') + '</td>' +
+        '</tr>'
+      )).join('');
+      wrap.hidden = false;
+      confirmBtn.hidden = d.valid_count <= 0;
+    })
+    .catch(() => { err.textContent = 'Network error while uploading Excel file.'; err.hidden = false; });
+}
+function confirmExcelImport() {
+  const err = document.getElementById('excel-import-error');
+  if (!excelImportToken) return;
+  const send = () => {
+    fetch('{% url "form_import_excel_confirm" form.pk %}', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ token: excelImportToken })
+    })
+      .then(r => r.json())
+      .then(d => {
+        if (d.status === 'ok') { dirty = false; window.location.reload(); }
+        else { err.textContent = d.message || 'Import failed.'; err.hidden = false; }
+      })
+      .catch(() => { err.textContent = 'Network error while saving imported questions.'; err.hidden = false; });
+  };
+  if (saveTimer || saving) { executeAutoSave(); setTimeout(send, 700); } else send();
+}
 function submitImport() {
   const selected = document.querySelector('input[name="source_form_id"]:checked');
   const err = document.getElementById('import-error');
@@ -1188,6 +1511,14 @@ function showToast(message, isSuccess = true) {
 }
 
 /* ---------------- start ---------------- */
+document.addEventListener('click', e => {
+  if (e.target.closest('.fe-more-wrap')) return;
+  let closed = false;
+  FORM_DATA.sections.forEach(s => (s.questions || []).forEach(q => {
+    if (q._more) { q._more = false; closed = true; }
+  }));
+  if (closed) renderFormStructure();
+});
 renderFormStructure();
 markTheme();
 updateShareModalStatusUi();

@@ -207,6 +207,22 @@ def self_paced_answer(request, code):
     return JsonResponse(payload)
 
 
+# Folders under MEDIA_ROOT that hold private data (exports, import uploads, respondent files).
+# They are never served from /media/; owners get them through login-protected views instead.
+PRIVATE_MEDIA_DIRS = {"exports", "imports", "form_uploads"}
+
+
+def media_serve(request, path):
+    """Serve public media (slide images, logos, backgrounds) but never the private folders."""
+    import posixpath
+    from django.views.static import serve as static_serve
+
+    clean = posixpath.normpath(str(path).replace("\\", "/")).lstrip("/")
+    if clean.split("/", 1)[0].lower() in PRIVATE_MEDIA_DIRS:
+        raise Http404
+    return static_serve(request, path, document_root=settings.MEDIA_ROOT)
+
+
 def _request_ip(request):
     ip = request.META.get("REMOTE_ADDR", "")
     if settings.TRUST_PROXY_HEADERS:
@@ -1257,8 +1273,8 @@ def session_export(request, pk, sid):
 @login_required
 def presentation_leaderboard_json(request, pk):
     """Returns the live leaderboard standings for the active presentation run."""
-    presentation = get_object_or_404(Presentation, pk=pk)
-    # Owner or presenter can inspect leaderboard
+    presentation = get_object_or_404(Presentation, pk=pk, owner=request.user)
+    # Only the owner can inspect the leaderboard
     board = services.leaderboard(presentation, limit=10)
     for i, row in enumerate(board, start=1):
         row["rank"] = i
@@ -1642,7 +1658,7 @@ def presentation_responses(request, pk):
             "slides": slides,
             "total_respondents": total_respondents,
             "questions_summary": questions_summary,
-            "individual_json": json.dumps(individual_json),
+            "individual_json": individual_json,
             "respondents_list": respondents_list,
         },
     )

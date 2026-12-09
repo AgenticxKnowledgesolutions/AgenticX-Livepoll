@@ -1,12 +1,14 @@
 {% extends "polls/base.html" %}
-{% block title %}Already Responded · AgenticX Forms{% endblock %}
+{% block title %}Already responded · {{ form.title }}{% endblock %}
 {% block content %}
-<div class="form-system-card" style="max-width:640px;margin:60px auto;background:#fff;border-radius:16px;padding:40px;box-shadow:0 8px 30px rgba(20,33,61,0.08);text-align:center;">
-  <div style="font-size:3rem;margin-bottom:16px;">✓</div>
-  <h2 style="font-size:1.75rem;color:#14213D;margin-bottom:12px;">You've already responded</h2>
-  <p style="color:#64748B;font-size:1rem;line-height:1.6;margin-bottom:24px;">You have already submitted a response to "<strong>{{ form.title }}</strong>". This form only accepts one submission per respondent.</p>
-  <div style="display:flex;gap:12px;justify-content:center;">
-    <a href="{% url 'home' %}" class="btn secondary">AgenticX Home</a>
+<div class="ff-shell ff-theme-{{ form.theme_preset }}">
+  <div class="ff-card ff-done">
+    <h1 class="ff-title">You've already responded</h1>
+    <p class="ff-confirm">"{{ form.title }}" accepts one response per person, and we already have yours.</p>
+    <div class="ff-actions">
+      {% if edit_url %}<a href="{{ edit_url }}" class="btn">Edit your response</a>{% endif %}
+      <a href="{% url 'home' %}" class="btn secondary">AgenticX home</a>
+    </div>
   </div>
 </div>
 {% endblock %}

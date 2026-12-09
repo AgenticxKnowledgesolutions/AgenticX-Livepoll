@@ -2,29 +2,42 @@ import csv
 import io
 import json
 import logging
+import os
+import random
+import re
 import secrets
 from datetime import datetime
+from pathlib import Path
 
+import openpyxl
+from openpyxl.styles import Font
 import qrcode
 import qrcode.image.svg
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator, validate_email
 from django.core.files.storage import default_storage
-from django.db import transaction
+from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Q
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.text import get_valid_filename
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.http import require_POST
 
 from .form_models import (
     FORM_THEME_CHOICES,
     QUESTION_TYPE_CHOICES,
+    ExportFile,
     Form,
+    FormFolder,
     FormGridColumn,
     FormGridRow,
     FormOption,
@@ -57,7 +70,7 @@ FORM_TEMPLATES = [
         "desc": "Register your seat for the upcoming event. Please fill in your details below.",
         "questions": [
             {"type": "short_answer", "title": "Full Name", "req": True},
-            {"type": "short_answer", "title": "Email Address", "req": True, "val_type": "email"},
+            {"type": "email", "title": "Email Address", "req": True},
             {"type": "short_answer", "title": "Organization / Institution", "req": False},
             {"type": "multiple_choice", "title": "How will you attend?", "req": True, "options": ["In Person", "Virtual Livestream"]},
             {"type": "checkboxes", "title": "Dietary preferences:", "req": False, "options": ["None / Standard", "Vegetarian", "Vegan", "Gluten-Free"]},
@@ -77,8 +90,8 @@ FORM_TEMPLATES = [
         "desc": "Please share your up-to-date contact details.",
         "questions": [
             {"type": "short_answer", "title": "Full Name", "req": True},
-            {"type": "short_answer", "title": "Email Address", "req": True, "val_type": "email"},
-            {"type": "short_answer", "title": "Phone Number", "req": False},
+            {"type": "email", "title": "Email Address", "req": True},
+            {"type": "phone", "title": "Phone Number", "req": False},
             {"type": "paragraph", "title": "Mailing Address", "req": False},
             {"type": "paragraph", "title": "Comments or Notes", "req": False},
         ],
@@ -187,7 +200,7 @@ FORM_TEMPLATES = [
                 "after_section_action": "next",
                 "questions": [
                     {"type": "short_answer", "title": "Full Name", "req": True},
-                    {"type": "short_answer", "title": "Email Address", "req": True, "val_type": "email"},
+                    {"type": "email", "title": "Email Address", "req": True},
                     {
                         "type": "multiple_choice",
                         "title": "Select your role:",
@@ -258,6 +271,135 @@ FORM_TEMPLATES = [
     },
 ]
 
+# ==============================================================================
+# SHARED HELPERS
+# ==============================================================================
+
+QUESTION_TYPES = {k for k, _ in QUESTION_TYPE_CHOICES}
+TYPE_ALIASES = {"multiple_choice_grid": "mc_grid"}
+CHOICE_TYPES = ("multiple_choice", "checkboxes", "dropdown")
+BRANCH_TYPES = ("multiple_choice", "dropdown")
+GRID_TYPES = ("mc_grid", "checkbox_grid")
+CONTENT_TYPES = ("section_header", "image_card", "text_card")
+TEXT_TYPES = ("short_answer", "paragraph", "email", "phone")
+TEXT_VALIDATIONS = ("", "email", "phone", "number", "url")
+FONT_STYLES = ("sans", "serif", "mono")
+THEME_KEYS = {k for k, _ in FORM_THEME_CHOICES}
+OTHER_VALUE = "__other__"
+PHONE_RE = re.compile(r"^\+?[0-9 ()\-.]{6,24}$")
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+QUESTION_COPY_FIELDS = (
+    "question_type", "title", "description", "image_url", "required",
+    "min_length", "max_length", "min_selections", "max_selections",
+    "validation_type", "validation_value", "custom_error_message",
+    "scale_min", "scale_max", "scale_min_label", "scale_max_label",
+    "allowed_file_types", "max_file_size_mb", "max_file_count",
+    "has_other_option", "shuffle_options", "points",
+    "correct_feedback", "incorrect_feedback",
+)
+FORM_COPY_FIELDS = (
+    "description", "is_quiz", "total_points", "release_scores_immediately",
+    "show_correct_answers", "show_point_values", "show_question_feedback",
+    "collect_emails", "allow_anonymous", "limit_one_response",
+    "allow_response_editing", "max_responses", "closed_message",
+    "show_progress_bar", "shuffle_questions", "confirmation_message",
+    "allow_view_summary", "show_submit_another", "theme_preset",
+    "header_color", "bg_color", "font_style", "header_image_url",
+)
+
+
+def clean_question_type(raw):
+    value = str(raw or "")
+    value = TYPE_ALIASES.get(value, value)
+    return value if value in QUESTION_TYPES else "short_answer"
+
+
+def _as_pk(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.isdigit():
+        return int(value)
+    return None
+
+
+def _as_bool(value):
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "on", "yes")
+    return bool(value)
+
+
+def _opt_int(value, lo=0, hi=100000):
+    """Optional positive int: blank/None/invalid -> None, otherwise clamped."""
+    if value in (None, ""):
+        return None
+    try:
+        num = int(value)
+    except (TypeError, ValueError):
+        return None
+    return max(lo, min(hi, num))
+
+
+def _text(value, limit=None):
+    text = "" if value is None else str(value)
+    return text[:limit] if limit else text
+
+
+def valid_phone(value):
+    digits = re.sub(r"\D", "", value)
+    return bool(PHONE_RE.match(value)) and 7 <= len(digits) <= 15
+
+
+def input_kind(q):
+    """How a question is answered on the public form (email/phone get their own inputs)."""
+    if q.question_type in ("email", "phone"):
+        return q.question_type
+    if q.question_type == "short_answer" and q.validation_type in ("email", "phone", "number", "url"):
+        return q.validation_type
+    return q.question_type
+
+
+def _ordered_questions(form):
+    return form.questions.exclude(question_type__in=CONTENT_TYPES).order_by("section__order", "order", "id")
+
+
+def copy_question(src, form, section, order, sec_map=None):
+    """Copy a question with its options and grid; branching is kept only when sec_map maps the sections."""
+    data = {f: getattr(src, f) for f in QUESTION_COPY_FIELDS}
+    new_q = FormQuestion.objects.create(form=form, section=section, order=order, **data)
+    for opt in src.options.all():
+        FormOption.objects.create(
+            question=new_q,
+            text=opt.text,
+            image_url=opt.image_url,
+            order=opt.order,
+            is_correct=opt.is_correct,
+            go_to_section=(sec_map or {}).get(opt.go_to_section_id),
+        )
+    for row in src.grid_rows.all():
+        FormGridRow.objects.create(question=new_q, text=row.text, order=row.order)
+    for col in src.grid_columns.all():
+        FormGridColumn.objects.create(question=new_q, text=col.text, order=col.order)
+    return new_q
+
+
+def _owned_form(request, pk):
+    return get_object_or_404(Form, pk=pk, owner=request.user)
+
+
+def _wants_json(request):
+    return (
+        request.headers.get("x-requested-with") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("Accept", "")
+        or request.content_type == "application/json"
+    )
+
+
+# ==============================================================================
+# 1. FORMS DASHBOARD & CREATION
+# ==============================================================================
 
 @login_required
 def forms_dashboard(request):
@@ -301,9 +443,9 @@ def forms_dashboard(request):
 
 @login_required
 def form_create_blank(request):
-    """Creates a new blank form and redirects to the Google Forms-style editor."""
+    """Creates a new blank form and redirects to the editor."""
     if request.method == "POST":
-        title = request.POST.get("title", "").strip() or "Untitled form"
+        title = request.POST.get("title", "").strip()[:255] or "Untitled form"
     else:
         title = "Untitled form"
     form = Form.objects.create(
@@ -312,13 +454,7 @@ def form_create_blank(request):
         status="published",
         theme_preset="classic_linen",
     )
-    # Create default section 1
-    section = FormSection.objects.create(
-        form=form,
-        title="",
-        order=0,
-    )
-    # Create default first multiple-choice question
+    section = FormSection.objects.create(form=form, title="", order=0)
     q = FormQuestion.objects.create(
         form=form,
         section=section,
@@ -335,7 +471,7 @@ def form_create_blank(request):
 @login_required
 @require_POST
 def form_create_from_template(request):
-    """Creates a form pre-populated from one of the built-in professional templates."""
+    """Creates a form pre-populated from one of the built-in templates."""
     template_type = (
         request.POST.get("template_id")
         or request.POST.get("template")
@@ -380,7 +516,7 @@ def form_create_from_template(request):
                 q = FormQuestion.objects.create(
                     form=form,
                     section=sec,
-                    question_type=q_data["type"],
+                    question_type=clean_question_type(q_data["type"]),
                     title=q_data["title"],
                     required=q_data.get("req", False),
                     points=pts,
@@ -422,67 +558,33 @@ def form_create_from_template(request):
 @login_required
 @require_POST
 def form_duplicate(request, pk):
-    """Duplicates a form along with its sections, questions, and options."""
-    src = get_object_or_404(Form, pk=pk, owner=request.user)
+    """Duplicates a form with its settings, sections, branching, questions and options."""
+    src = _owned_form(request, pk)
     with transaction.atomic():
         dup = Form.objects.create(
             owner=request.user,
-            title=f"Copy of {src.title}",
-            description=src.description,
+            title=f"Copy of {src.title}"[:255],
             status="draft",
-            is_quiz=src.is_quiz,
-            total_points=src.total_points,
-            collect_emails=src.collect_emails,
-            allow_anonymous=src.allow_anonymous,
-            limit_one_response=src.limit_one_response,
-            theme_preset=src.theme_preset,
-            header_color=src.header_color,
-            bg_color=src.bg_color,
-            font_style=src.font_style,
+            **{f: getattr(src, f) for f in FORM_COPY_FIELDS},
         )
         sec_map = {}
-        for sec in src.sections.all():
-            new_sec = FormSection.objects.create(
+        src_sections = list(src.sections.all())
+        for sec in src_sections:
+            sec_map[sec.id] = FormSection.objects.create(
                 form=dup,
                 title=sec.title,
                 description=sec.description,
                 order=sec.order,
                 after_section_action=sec.after_section_action,
             )
-            sec_map[sec.id] = new_sec
+        for sec in src_sections:
+            if sec.goto_section_id in sec_map:
+                new_sec = sec_map[sec.id]
+                new_sec.goto_section = sec_map[sec.goto_section_id]
+                new_sec.save(update_fields=["goto_section"])
 
-        for q in src.questions.all():
-            new_q = FormQuestion.objects.create(
-                form=dup,
-                section=sec_map.get(q.section_id),
-                question_type=q.question_type,
-                title=q.title,
-                description=q.description,
-                required=q.required,
-                order=q.order,
-                min_length=q.min_length,
-                max_length=q.max_length,
-                min_selections=q.min_selections,
-                max_selections=q.max_selections,
-                scale_min=q.scale_min,
-                scale_max=q.scale_max,
-                scale_min_label=q.scale_min_label,
-                scale_max_label=q.scale_max_label,
-                points=q.points,
-                correct_feedback=q.correct_feedback,
-                incorrect_feedback=q.incorrect_feedback,
-            )
-            for opt in q.options.all():
-                FormOption.objects.create(
-                    question=new_q,
-                    text=opt.text,
-                    order=opt.order,
-                    is_correct=opt.is_correct,
-                )
-            for row in q.grid_rows.all():
-                FormGridRow.objects.create(question=new_q, text=row.text, order=row.order)
-            for col in q.grid_columns.all():
-                FormGridColumn.objects.create(question=new_q, text=col.text, order=col.order)
+        for q in src.questions.prefetch_related("options", "grid_rows", "grid_columns"):
+            copy_question(q, dup, sec_map.get(q.section_id), q.order, sec_map=sec_map)
 
     messages.success(request, f"Form duplicated as '{dup.title}'.")
     return redirect("form_editor", pk=dup.pk)
@@ -491,7 +593,7 @@ def form_duplicate(request, pk):
 @login_required
 @require_POST
 def form_rename(request, pk):
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
+    form = _owned_form(request, pk)
     title = request.POST.get("title", "").strip()
     if title:
         form.title = title[:255]
@@ -503,7 +605,7 @@ def form_rename(request, pk):
 @login_required
 @require_POST
 def form_toggle_archive(request, pk):
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
+    form = _owned_form(request, pk)
     if form.status == "archived":
         form.status = "published"
         msg = f"Form '{form.title}' restored from archive."
@@ -518,7 +620,7 @@ def form_toggle_archive(request, pk):
 @login_required
 @require_POST
 def form_delete(request, pk):
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
+    form = _owned_form(request, pk)
     title = form.title
     form.delete()
     messages.success(request, f"Form '{title}' deleted permanently.")
@@ -526,54 +628,63 @@ def form_delete(request, pk):
 
 
 # ==============================================================================
-# 2. GOOGLE FORMS-STYLE EDITOR & AUTOSAVE API
+# 2. EDITOR & AUTOSAVE API
 # ==============================================================================
+
+def _question_payload(q):
+    return {
+        "id": q.pk,
+        "title": q.title,
+        "description": q.description,
+        "question_type": clean_question_type(q.question_type),
+        "is_required": q.required,
+        "order": q.order,
+        "scale_min": q.scale_min,
+        "scale_max": q.scale_max,
+        "scale_min_label": q.scale_min_label,
+        "scale_max_label": q.scale_max_label,
+        "quiz_points": q.points,
+        "validation_type": q.validation_type,
+        "min_length": q.min_length,
+        "max_length": q.max_length,
+        "min_selections": q.min_selections,
+        "max_selections": q.max_selections,
+        "has_other_option": q.has_other_option,
+        "shuffle_options": q.shuffle_options,
+        "options": [
+            {
+                "id": opt.pk,
+                "text": opt.text,
+                "is_correct": opt.is_correct,
+                "order": opt.order,
+                "go_to_section": opt.go_to_section_id,
+            }
+            for opt in q.options.all()
+        ],
+        "rows": [{"id": r.pk, "text": r.text, "order": r.order} for r in q.grid_rows.all()],
+        "columns": [{"id": c.pk, "text": c.text, "order": c.order} for c in q.grid_columns.all()],
+    }
+
 
 @login_required
 def form_editor(request, pk):
-    """Renders the full Google Forms-style editor with questions, responses, settings, and themes."""
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
-    
-    # Ensure at least one section exists
+    """Renders the form editor with questions, settings, theme and sharing."""
+    form = _owned_form(request, pk)
+
     if not form.sections.exists():
         FormSection.objects.create(form=form, title="", order=0)
 
-    # Fetch user's other forms for question import
-    other_forms = Form.objects.filter(owner=request.user).exclude(pk=form.pk).only("id", "title")
+    other_forms = (
+        Form.objects.filter(owner=request.user)
+        .exclude(pk=form.pk)
+        .annotate(question_total=Count("questions"))
+        .only("id", "title")
+    )
 
-    # Build clean JSON structure for the dynamic Google Forms editor engine
     sections_data = []
     for s in form.sections.prefetch_related(
         "questions__options", "questions__grid_rows", "questions__grid_columns"
     ).all():
-        q_list = []
-        for q in s.questions.all():
-            q_list.append({
-                "id": q.pk,
-                "title": q.title,
-                "description": q.description,
-                "question_type": q.question_type,
-                "is_required": q.required,
-                "order": q.order,
-                "scale_min": q.scale_min,
-                "scale_max": q.scale_max,
-                "scale_min_label": q.scale_min_label,
-                "scale_max_label": q.scale_max_label,
-                "quiz_points": q.points,
-                "options": [
-                    {
-                        "id": opt.pk,
-                        "text": opt.text,
-                        "is_other": False,
-                        "is_correct": opt.is_correct,
-                        "order": opt.order,
-                        "go_to_section": opt.go_to_section_id,
-                    }
-                    for opt in q.options.all()
-                ],
-                "rows": [{"id": r.pk, "text": r.text, "order": r.order} for r in q.grid_rows.all()],
-                "columns": [{"id": c.pk, "text": c.text, "order": c.order} for c in q.grid_columns.all()],
-            })
         sections_data.append({
             "id": s.pk,
             "title": s.title,
@@ -581,7 +692,7 @@ def form_editor(request, pk):
             "order": s.order,
             "after_section_action": s.after_section_action,
             "goto_section": s.goto_section_id,
-            "questions": q_list,
+            "questions": [_question_payload(q) for q in s.questions.all()],
         })
 
     form_structure = {
@@ -590,6 +701,7 @@ def form_editor(request, pk):
         "description": form.description,
         "is_quiz": form.is_quiz,
         "theme": form.theme_preset,
+        "font_style": form.font_style,
         "status": form.status,
         "share_code": form.share_code,
         "is_published": (form.status == "published"),
@@ -598,863 +710,1620 @@ def form_editor(request, pk):
 
     context = {
         "form": form,
-        "sections": form.sections.prefetch_related(
-            "questions__options",
-            "questions__grid_rows",
-            "questions__grid_columns",
-        ).all(),
-        "form_structure_json": json.dumps(form_structure),
+        "form_structure_json": form_structure,
         "other_forms": other_forms,
         "theme_choices": FORM_THEME_CHOICES,
         "question_type_choices": QUESTION_TYPE_CHOICES,
-        "public_url": request.build_absolute_uri(f"/f/{form.share_code}/"),
+        "public_url": request.build_absolute_uri(reverse("public_form_view", args=[form.share_code])),
+        "close_date_local": timezone.localtime(form.close_date).strftime("%Y-%m-%dT%H:%M") if form.close_date else "",
     }
     return render(request, "polls/forms/editor.html", context)
+
+
+def _sync_children(existing_qs, model, question, items, default_text, id_map, extra=None):
+    """Update rows in place by id (so saved answers keep pointing at them), create new ones, drop removed ones."""
+    existing = {obj.pk: obj for obj in existing_qs}
+    keep = set()
+    for idx, item in enumerate(items or []):
+        if not isinstance(item, dict):
+            item = {"text": item}
+        text = _text(item.get("text"), 255).strip() or default_text(idx)
+        fields = {"text": text, "order": idx}
+        if extra:
+            fields.update(extra(item))
+        obj = existing.get(_as_pk(item.get("id")))
+        if obj is not None and obj.pk not in keep:
+            changed = [k for k, v in fields.items() if getattr(obj, k) != v]
+            for k in changed:
+                setattr(obj, k, fields[k])
+            if changed:
+                obj.save(update_fields=changed)
+        else:
+            obj = model.objects.create(question=question, **fields)
+        temp_id = item.get("temp_id")
+        if temp_id not in (None, ""):
+            id_map[str(temp_id)] = obj.pk
+        keep.add(obj.pk)
+    for pk, obj in existing.items():
+        if pk not in keep:
+            obj.delete()
+
+
+def _question_fields(q_data, q_idx):
+    """Validated question fields from an autosave payload. Optional keys are only set when sent."""
+    q_type = clean_question_type(q_data.get("question_type") or q_data.get("type") or "multiple_choice")
+    scale_min = 0 if _opt_int(q_data.get("scale_min"), 0, 1) == 0 else 1
+    scale_max = _opt_int(q_data.get("scale_max"), 2, 10) or 5
+    fields = {
+        "question_type": q_type,
+        "title": _text(q_data.get("title", "Untitled Question"), 5000),
+        "description": _text(q_data.get("description", ""), 5000),
+        "required": _as_bool(q_data.get("is_required", q_data.get("required", False))),
+        "order": q_idx,
+        "points": _opt_int(q_data.get("quiz_points", q_data.get("points", 0)), 0, 1000) or 0,
+        "scale_min": scale_min,
+        "scale_max": max(scale_max, scale_min + 1),
+        "scale_min_label": _text(q_data.get("scale_min_label", ""), 100),
+        "scale_max_label": _text(q_data.get("scale_max_label", ""), 100),
+    }
+    if "validation_type" in q_data:
+        vt = _text(q_data.get("validation_type"))
+        fields["validation_type"] = vt if vt in TEXT_VALIDATIONS else ""
+    for key in ("min_length", "max_length", "min_selections", "max_selections"):
+        if key in q_data:
+            fields[key] = _opt_int(q_data.get(key), 0, 100000) or None
+    for key in ("has_other_option", "shuffle_options"):
+        if key in q_data:
+            fields[key] = _as_bool(q_data.get(key))
+    return fields
 
 
 @login_required
 @require_POST
 def form_autosave_api(request, pk):
-    """Auto-saves the complete form structure (title, description, sections, questions, options, grids)."""
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
+    """Auto-saves the form structure (title, description, sections, questions, options, grids)."""
+    form = _owned_form(request, pk)
     try:
         data = json.loads(request.body.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("payload must be an object")
     except Exception as e:
         return JsonResponse({"status": "error", "message": f"Invalid JSON payload: {e}"}, status=400)
 
+    section_id_map, question_id_map = {}, {}
+    option_id_map, row_id_map, col_id_map = {}, {}, {}
+
     with transaction.atomic():
-        # Update core form metadata
         if "title" in data:
-            form.title = data["title"].strip() or "Untitled form"
+            form.title = _text(data["title"], 255).strip() or "Untitled form"
         if "description" in data:
-            form.description = data["description"].strip()
+            form.description = _text(data["description"], 10000).strip()
         if "is_quiz" in data:
-            form.is_quiz = bool(data["is_quiz"])
+            form.is_quiz = _as_bool(data["is_quiz"])
         if "status" in data and data["status"] in ("published", "draft", "archived"):
             form.status = data["status"]
-        if "theme_preset" in data:
-            form.theme_preset = data["theme_preset"]
-        if "header_color" in data:
-            form.header_color = data["header_color"]
-        if "bg_color" in data:
-            form.bg_color = data["bg_color"]
-        if "font_style" in data:
+        theme = data.get("theme_preset", data.get("theme"))
+        if theme in THEME_KEYS:
+            form.theme_preset = theme
+        if data.get("font_style") in FONT_STYLES:
             form.font_style = data["font_style"]
+        for key in ("header_color", "bg_color"):
+            if isinstance(data.get(key), str) and HEX_RE.match(data[key]):
+                setattr(form, key, data[key])
         if "accepting_responses" in data:
-            form.accepting_responses = bool(data["accepting_responses"])
+            form.accepting_responses = _as_bool(data["accepting_responses"])
 
-        # Sync sections and questions if provided
         sections_data = data.get("sections")
-        section_id_map = {}
-        question_id_map = {}
-        if sections_data is not None:
-            seen_section_ids = set()
-            seen_question_ids = set()
-            sec_lookup = {}
-            resolved_sections = []
+        if isinstance(sections_data, list):
+            seen_section_ids, seen_question_ids = set(), set()
+            sec_lookup, resolved_sections = {}, []
 
-            # Pass 1: Create/update all sections first so forward go_to_section references resolve
+            # Pass 1: create/update all sections so forward go_to_section references resolve
             for s_idx, s_data in enumerate(sections_data):
-                sec_id = s_data.get("id")
+                if not isinstance(s_data, dict):
+                    continue
                 sec = None
-                if sec_id and isinstance(sec_id, int):
-                    sec = FormSection.objects.filter(pk=sec_id, form=form).first()
-
+                sec_pk = _as_pk(s_data.get("id"))
+                if sec_pk:
+                    sec = FormSection.objects.filter(pk=sec_pk, form=form).first()
                 after_action = s_data.get("after_section_action", "next")
                 if after_action not in ("next", "submit", "goto"):
                     after_action = "next"
-
+                title = _text(s_data.get("title", f"Section {s_idx + 1}"), 255)
+                description = _text(s_data.get("description", ""), 5000)
                 if sec:
-                    sec.title = s_data.get("title", f"Section {s_idx + 1}")
-                    sec.description = s_data.get("description", "")
-                    sec.order = s_idx
-                    sec.after_section_action = after_action
+                    sec.title, sec.description, sec.order, sec.after_section_action = title, description, s_idx, after_action
                     sec.save()
                 else:
                     sec = FormSection.objects.create(
-                        form=form,
-                        title=s_data.get("title", f"Section {s_idx + 1}"),
-                        description=s_data.get("description", ""),
-                        order=s_idx,
-                        after_section_action=after_action,
+                        form=form, title=title, description=description, order=s_idx, after_section_action=after_action,
                     )
                 seen_section_ids.add(sec.pk)
                 temp_id = s_data.get("temp_id")
-                if temp_id is not None:
-                    sec_lookup[temp_id] = sec
+                if temp_id not in (None, ""):
                     sec_lookup[str(temp_id)] = sec
                     section_id_map[str(temp_id)] = sec.pk
-                sec_lookup[s_idx] = sec
-                sec_lookup[sec.pk] = sec
                 sec_lookup[str(sec.pk)] = sec
                 resolved_sections.append((sec, s_data))
 
-            # Pass 2: Resolve section-level goto_section and sync questions/options
+            def find_section(raw):
+                return sec_lookup.get(str(raw)) if raw not in (None, "") else None
+
+            # Pass 2: section-level jumps, then questions/options/grids
             for sec, s_data in resolved_sections:
-                if sec.after_section_action == "goto":
-                    raw_goto = s_data.get("goto_section")
-                    target_sec = sec_lookup.get(raw_goto) or sec_lookup.get(str(raw_goto)) if raw_goto is not None else None
-                    if sec.goto_section_id != (target_sec.pk if target_sec else None):
-                        sec.goto_section = target_sec
-                        sec.save(update_fields=["goto_section"])
-                elif sec.goto_section_id is not None:
-                    sec.goto_section = None
+                target = find_section(s_data.get("goto_section")) if sec.after_section_action == "goto" else None
+                if sec.goto_section_id != (target.pk if target else None):
+                    sec.goto_section = target
                     sec.save(update_fields=["goto_section"])
 
-                for q_idx, q_data in enumerate(s_data.get("questions", [])):
-                    q_id = q_data.get("id")
-                    q_type = q_data.get("question_type") or q_data.get("type", "multiple_choice")
-                    q_title = q_data.get("title", "Untitled Question")
-                    q_desc = q_data.get("description", "")
-                    q_req = bool(q_data.get("is_required", q_data.get("required", False)))
-                    q_points = int(q_data.get("quiz_points", q_data.get("points", 0)) or 0)
-                    q_scale_min = int(q_data.get("scale_min", 1) or 1)
-                    q_scale_max = int(q_data.get("scale_max", 5) or 5)
-                    q_scale_min_label = q_data.get("scale_min_label", "")
-                    q_scale_max_label = q_data.get("scale_max_label", "")
-
+                for q_idx, q_data in enumerate(s_data.get("questions") or []):
+                    if not isinstance(q_data, dict):
+                        continue
+                    fields = _question_fields(q_data, q_idx)
                     q = None
-                    if q_id and isinstance(q_id, int):
-                        q = FormQuestion.objects.filter(pk=q_id, form=form).first()
-
-                    if q:
+                    q_pk = _as_pk(q_data.get("id"))
+                    if q_pk:
+                        q = FormQuestion.objects.filter(pk=q_pk, form=form).first()
+                    if q is not None and q.pk not in seen_question_ids:
                         q.section = sec
-                        q.question_type = q_type
-                        q.title = q_title
-                        q.description = q_desc
-                        q.required = q_req
-                        q.order = q_idx
-                        q.points = q_points
-                        q.scale_min = q_scale_min
-                        q.scale_max = q_scale_max
-                        q.scale_min_label = q_scale_min_label
-                        q.scale_max_label = q_scale_max_label
+                        for k, v in fields.items():
+                            setattr(q, k, v)
                         q.save()
                     else:
-                        q = FormQuestion.objects.create(
-                            form=form,
-                            section=sec,
-                            question_type=q_type,
-                            title=q_title,
-                            description=q_desc,
-                            image_url=q_data.get("image_url", ""),
-                            required=q_req,
-                            order=q_idx,
-                            min_length=q_data.get("min_length"),
-                            max_length=q_data.get("max_length"),
-                            min_selections=q_data.get("min_selections"),
-                            max_selections=q_data.get("max_selections"),
-                            validation_type=q_data.get("validation_type", ""),
-                            validation_value=q_data.get("validation_value", ""),
-                            custom_error_message=q_data.get("custom_error_message", ""),
-                            scale_min=q_scale_min,
-                            scale_max=q_scale_max,
-                            scale_min_label=q_scale_min_label,
-                            scale_max_label=q_scale_max_label,
-                            has_other_option=bool(q_data.get("has_other_option", False)),
-                            allowed_file_types=q_data.get("allowed_file_types", "pdf,png,jpg,jpeg,doc,docx"),
-                            max_file_size_mb=q_data.get("max_file_size_mb", 10),
-                            points=q_points,
-                            correct_feedback=q_data.get("correct_feedback", ""),
-                            incorrect_feedback=q_data.get("incorrect_feedback", ""),
-                        )
+                        q = FormQuestion.objects.create(form=form, section=sec, **fields)
                     seen_question_ids.add(q.pk)
                     q_temp_id = q_data.get("temp_id")
-                    if q_temp_id is not None:
+                    if q_temp_id not in (None, ""):
                         question_id_map[str(q_temp_id)] = q.pk
 
-                    # Options (Multiple Choice, Checkboxes, Dropdown)
-                    q.options.all().delete()
-                    for opt_idx, opt_data in enumerate(q_data.get("options", [])):
-                        if isinstance(opt_data, str):
-                            opt_text = opt_data
-                            is_corr = False
-                            branch_id = None
-                        else:
-                            opt_text = opt_data.get("text", "")
-                            is_corr = bool(opt_data.get("is_correct", False))
-                            branch_id = opt_data.get("go_to_section") or opt_data.get("go_to_section_id")
+                    def option_extra(item):
+                        branch = find_section(item.get("go_to_section_id", item.get("go_to_section")))
+                        return {
+                            "is_correct": _as_bool(item.get("is_correct", False)),
+                            "go_to_section_id": branch.pk if branch else None,
+                        }
 
-                        branch_sec = None
-                        if branch_id is not None and branch_id != "":
-                            branch_sec = sec_lookup.get(branch_id) or sec_lookup.get(str(branch_id))
+                    _sync_children(q.options.all(), FormOption, q, q_data.get("options"),
+                                   lambda i: f"Option {i + 1}", option_id_map, option_extra)
+                    _sync_children(q.grid_rows.all(), FormGridRow, q, q_data.get("rows", q_data.get("grid_rows")),
+                                   lambda i: f"Row {i + 1}", row_id_map)
+                    _sync_children(q.grid_columns.all(), FormGridColumn, q, q_data.get("columns", q_data.get("grid_columns")),
+                                   lambda i: f"Column {i + 1}", col_id_map)
 
-                        FormOption.objects.create(
-                            question=q,
-                            text=opt_text or f"Option {opt_idx + 1}",
-                            order=opt_idx,
-                            is_correct=is_corr,
-                            go_to_section=branch_sec,
-                        )
-
-                    # Grid Rows & Columns
-                    q.grid_rows.all().delete()
-                    q.grid_columns.all().delete()
-                    for r_idx, r_data in enumerate(q_data.get("rows", q_data.get("grid_rows", []))):
-                        r_text = r_data.get("text", "") if isinstance(r_data, dict) else str(r_data)
-                        FormGridRow.objects.create(question=q, text=r_text, order=r_idx)
-                    for c_idx, c_data in enumerate(q_data.get("columns", q_data.get("grid_columns", []))):
-                        c_text = c_data.get("text", "") if isinstance(c_data, dict) else str(c_data)
-                        FormGridColumn.objects.create(question=q, text=c_text, order=c_idx)
-
-            # Clean up deleted sections and questions
             form.sections.exclude(pk__in=seen_section_ids).delete()
             form.questions.exclude(pk__in=seen_question_ids).delete()
-            # Also ensure no questions with section=None remain
             form.questions.filter(section=None).delete()
 
-        # Recalculate total points
         form.total_points = sum(q.points for q in form.questions.all())
         form.save()
 
     return JsonResponse({
         "status": "ok",
-        "saved_at": timezone.now().strftime("%I:%M:%S %p"),
+        "saved_at": timezone.localtime().strftime("%I:%M:%S %p"),
         "total_points": form.total_points,
         "section_id_map": section_id_map,
         "question_id_map": question_id_map,
+        "option_id_map": option_id_map,
+        "row_id_map": row_id_map,
+        "col_id_map": col_id_map,
+    })
+
+
+BOOL_SETTINGS = {
+    "is_quiz": "is_quiz",
+    "release_scores_immediately": "release_scores_immediately",
+    "show_quiz_score": "release_scores_immediately",
+    "show_correct_answers": "show_correct_answers",
+    "show_point_values": "show_point_values",
+    "show_question_feedback": "show_question_feedback",
+    "collect_emails": "collect_emails",
+    "allow_anonymous": "allow_anonymous",
+    "limit_one_response": "limit_one_response",
+    "allow_response_editing": "allow_response_editing",
+    "show_progress_bar": "show_progress_bar",
+    "shuffle_questions": "shuffle_questions",
+    "allow_view_summary": "allow_view_summary",
+    "show_submit_another": "show_submit_another",
+    "allow_multiple_submissions": "show_submit_another",
+    "accepting_responses": "accepting_responses",
+    "is_accepting_responses": "accepting_responses",
+}
+
+
+@login_required
+@require_POST
+def form_reorder_api(request, pk):
+    """Persists drag-and-drop section & question ordering without altering section IDs or branching targets."""
+    form = _owned_form(request, pk)
+    try:
+        data = json.loads(request.body.decode("utf-8"))
+        sections_payload = data.get("sections", [])
+        if not isinstance(sections_payload, list):
+            raise ValueError("Invalid sections list")
+    except Exception:
+        return JsonResponse({"status": "error", "message": "Invalid reorder payload."}, status=400)
+
+    with transaction.atomic():
+        sec_map = {s.pk: s for s in form.sections.all()}
+        q_map = {q.pk: q for q in form.questions.all()}
+        for s_idx, s_item in enumerate(sections_payload):
+            if not isinstance(s_item, dict):
+                continue
+            sec = sec_map.get(_as_pk(s_item.get("id")))
+            if not sec:
+                continue
+            if sec.order != s_idx:
+                sec.order = s_idx
+                sec.save(update_fields=["order"])
+            for q_idx, q_id in enumerate(s_item.get("question_ids") or []):
+                q = q_map.get(_as_pk(q_id))
+                if not q:
+                    continue
+                if q.section_id != sec.pk or q.order != q_idx:
+                    q.section_id = sec.pk
+                    q.order = q_idx
+                    q.save(update_fields=["section_id", "order"])
+        form.save(update_fields=["updated_at"])
+
+    return JsonResponse({"status": "ok"})
+
+
+@login_required
+def form_folder_api(request, pk):
+    """Lists owner's local folders (GET) or creates/moves the form into a folder (POST)."""
+    form = _owned_form(request, pk)
+    if request.method == "POST":
+        try:
+            data = json.loads(request.body.decode("utf-8"))
+        except Exception:
+            data = request.POST
+        new_name = (data.get("new_folder_name") or "").strip()[:120]
+        if new_name:
+            folder, _ = FormFolder.objects.get_or_create(owner=request.user, name=new_name)
+            form.folder = folder
+            form.save(update_fields=["folder", "updated_at"])
+        else:
+            fid = _as_pk(data.get("folder_id"))
+            if fid:
+                folder = get_object_or_404(FormFolder, pk=fid, owner=request.user)
+                form.folder = folder
+            else:
+                form.folder = None
+            form.save(update_fields=["folder", "updated_at"])
+
+    folders = [
+        {"id": f.pk, "name": f.name, "count": f.forms.count()}
+        for f in FormFolder.objects.filter(owner=request.user).order_by("name", "id")
+    ]
+    return JsonResponse({
+        "status": "ok",
+        "folder_id": form.folder_id,
+        "folder_name": form.folder.name if form.folder else "My Forms",
+        "folders": folders,
     })
 
 
 @login_required
 @require_POST
 def form_update_settings_api(request, pk):
-    """Updates general, response, presentation, and quiz settings."""
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
+    """Updates response, presentation and quiz settings. Only the keys sent are changed."""
+    form = _owned_form(request, pk)
     try:
         data = json.loads(request.body.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError
     except Exception:
         data = request.POST
 
-    form.collect_emails = bool(data.get("collect_emails", form.collect_emails))
-    form.allow_anonymous = bool(data.get("allow_anonymous", form.allow_anonymous))
-    form.limit_one_response = bool(data.get("limit_one_response", form.limit_one_response))
-    form.allow_response_editing = bool(data.get("allow_response_editing", form.allow_response_editing))
-    form.show_progress_bar = bool(data.get("show_progress_bar", form.show_progress_bar))
-    form.shuffle_questions = bool(data.get("shuffle_questions", form.shuffle_questions))
-    form.allow_view_summary = bool(data.get("allow_view_summary", form.allow_view_summary))
-    form.is_quiz = bool(data.get("is_quiz", form.is_quiz))
-    form.release_scores_immediately = bool(data.get("release_scores_immediately", form.release_scores_immediately))
-    form.show_correct_answers = bool(data.get("show_correct_answers", form.show_correct_answers))
-    form.show_point_values = bool(data.get("show_point_values", form.show_point_values))
-    form.show_question_feedback = bool(data.get("show_question_feedback", form.show_question_feedback))
+    for key, field in BOOL_SETTINGS.items():
+        if key in data:
+            setattr(form, field, _as_bool(data.get(key)))
 
-    if "status" in data and data["status"] in ("published", "draft", "archived"):
+    if data.get("status") in ("published", "draft", "archived"):
         form.status = data["status"]
-        if form.status == "published":
+        if form.status == "published" and "accepting_responses" not in data and "is_accepting_responses" not in data:
             form.accepting_responses = True
 
-    if "accepting_responses" in data:
-        form.accepting_responses = bool(data["accepting_responses"])
-    elif "is_accepting_responses" in data:
-        form.accepting_responses = bool(data["is_accepting_responses"])
-
     if "max_responses" in data:
-        try:
-            form.max_responses = max(0, int(data["max_responses"]))
-        except (ValueError, TypeError):
-            pass
+        form.max_responses = _opt_int(data.get("max_responses"), 0, 1000000) or 0
 
-    if "confirmation_message" in data and data["confirmation_message"].strip():
-        form.confirmation_message = data["confirmation_message"].strip()
+    for key in ("close_date", "closing_date"):
+        if key in data:
+            raw = (data.get(key) or "").strip() if isinstance(data.get(key), str) else data.get(key)
+            if not raw:
+                form.close_date = None
+            else:
+                parsed = parse_datetime(str(raw))
+                if parsed is None:
+                    return JsonResponse({"status": "error", "message": "The closing date is not a valid date and time."}, status=400)
+                if timezone.is_naive(parsed):
+                    parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+                form.close_date = parsed
 
-    if "closed_message" in data and data["closed_message"].strip():
-        form.closed_message = data["closed_message"].strip()
+    for key in ("confirmation_message", "closed_message"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            setattr(form, key, value.strip()[:2000])
 
     form.save()
     return JsonResponse({
         "status": "ok",
         "form_status": form.status,
         "accepting_responses": form.accepting_responses,
-        "message": f"Settings saved. Form status is now {form.status}."
+        "is_accepting": form.is_accepting,
+        "message": "Settings saved.",
     })
 
 
 @login_required
+@require_POST
 def form_toggle_publish_api(request, pk):
     """AJAX endpoint to toggle published/draft status."""
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
-    if request.method in ("POST", "GET"):
-        if form.status == "published":
-            form.status = "draft"
-        else:
-            form.status = "published"
-            form.accepting_responses = True
-        form.save(update_fields=["status", "accepting_responses", "updated_at"])
-        return JsonResponse({
-            "status": "ok",
-            "form_status": form.status,
-            "is_published": (form.status == "published"),
-            "share_code": form.share_code,
-            "message": "Form published successfully! Anyone with the link can now submit responses." if form.status == "published" else "Form moved to Draft mode."
-        })
-    return JsonResponse({"status": "error", "message": "Method not allowed"}, status=405)
+    form = _owned_form(request, pk)
+    if form.status == "published":
+        form.status = "draft"
+    else:
+        form.status = "published"
+        form.accepting_responses = True
+    form.save(update_fields=["status", "accepting_responses", "updated_at"])
+    return JsonResponse({
+        "status": "ok",
+        "form_status": form.status,
+        "is_published": (form.status == "published"),
+        "share_code": form.share_code,
+        "message": "Form published. Anyone with the link can now respond." if form.status == "published" else "Form moved to Draft.",
+    })
 
 
 @login_required
 @require_POST
 def form_toggle_publish(request, pk):
     """Standard POST endpoint to toggle publish status from dashboard cards."""
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
+    form = _owned_form(request, pk)
     if form.status == "published":
         form.status = "draft"
         messages.info(request, f"Form '{form.title}' set to Draft mode.")
     else:
         form.status = "published"
         form.accepting_responses = True
-        messages.success(request, f"Form '{form.title}' is now Published and accepting responses!")
+        messages.success(request, f"Form '{form.title}' is now Published and accepting responses.")
     form.save(update_fields=["status", "accepting_responses", "updated_at"])
-    next_url = request.POST.get("next") or request.META.get("HTTP_REFERER") or reverse("forms_dashboard")
+    next_url = request.POST.get("next") or ""
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        next_url = reverse("forms_dashboard")
     return redirect(next_url)
 
 
 @login_required
 @require_POST
 def form_import_questions_api(request, pk):
-    """Imports questions from another form into the current form."""
-    target_form = get_object_or_404(Form, pk=pk, owner=request.user)
+    """Copies all questions from another of the user's forms into the last section of this form."""
+    target_form = _owned_form(request, pk)
     source_id = request.POST.get("source_form_id")
-    source_form = get_object_or_404(Form, pk=source_id, owner=request.user)
+    if not source_id and request.content_type == "application/json":
+        try:
+            source_id = json.loads(request.body.decode("utf-8")).get("source_form_id")
+        except Exception:
+            source_id = None
+    source_pk = _as_pk(source_id)
+    source_form = get_object_or_404(Form, pk=source_pk, owner=request.user) if source_pk else None
+    if source_form is None or source_form.pk == target_form.pk:
+        if _wants_json(request):
+            return JsonResponse({"status": "error", "message": "Choose another form to import from."}, status=400)
+        raise Http404
 
-    sec = target_form.sections.first()
+    sec = target_form.sections.order_by("-order", "-id").first()
     if not sec:
         sec = FormSection.objects.create(form=target_form, title="", order=0)
-
-    current_order = target_form.questions.count()
-    imported_count = 0
+    start = (sec.questions.order_by("-order").values_list("order", flat=True).first() or 0) + 1 if sec.questions.exists() else 0
 
     with transaction.atomic():
-        for q in source_form.questions.all():
-            new_q = FormQuestion.objects.create(
-                form=target_form,
-                section=sec,
-                question_type=q.question_type,
-                title=q.title,
-                description=q.description,
-                required=q.required,
-                order=current_order + imported_count,
-                scale_min=q.scale_min,
-                scale_max=q.scale_max,
-                scale_min_label=q.scale_min_label,
-                scale_max_label=q.scale_max_label,
-                points=q.points,
-            )
-            for opt in q.options.all():
-                FormOption.objects.create(
-                    question=new_q,
-                    text=opt.text,
-                    order=opt.order,
-                    is_correct=opt.is_correct,
-                )
-            for r in q.grid_rows.all():
-                FormGridRow.objects.create(question=new_q, text=r.text, order=r.order)
-            for c in q.grid_columns.all():
-                FormGridColumn.objects.create(question=new_q, text=c.text, order=c.order)
-            imported_count += 1
+        imported = 0
+        for q in _ordered_questions(source_form).prefetch_related("options", "grid_rows", "grid_columns"):
+            copy_question(q, target_form, sec, start + imported)
+            imported += 1
+        target_form.total_points = sum(q.points for q in target_form.questions.all())
+        target_form.save(update_fields=["total_points", "updated_at"])
 
-    messages.success(request, f"Imported {imported_count} question(s) from '{source_form.title}'.")
+    msg = f"Imported {imported} question{'s' if imported != 1 else ''} from '{source_form.title}'."
+    if _wants_json(request):
+        return JsonResponse({"status": "ok", "imported": imported, "message": msg})
+    messages.success(request, msg)
     return redirect("form_editor", pk=target_form.pk)
+
+
+MAX_IMPORT_EXCEL_BYTES = 5 * 1024 * 1024  # 5 MB
+MAX_IMPORT_EXCEL_ROWS = 500
+EXCEL_TYPE_ALIASES = {
+    "multiple_choice": "multiple_choice",
+    "multiple choice": "multiple_choice",
+    "radio": "multiple_choice",
+    "checkbox": "checkboxes",
+    "checkboxes": "checkboxes",
+    "short_answer": "short_answer",
+    "short answer": "short_answer",
+    "paragraph": "paragraph",
+    "dropdown": "dropdown",
+}
+EXCEL_CHOICE_TYPES = {"multiple_choice", "checkboxes", "dropdown"}
+EXCEL_BRANCH_TYPES = {"multiple_choice", "dropdown"}
+
+
+def _split_excel_options(raw):
+    text = str(raw or "").strip()
+    if not text:
+        return []
+    sep = ";" if ";" in text else ","
+    return [part.strip() for part in text.split(sep) if part.strip()]
+
+
+def _parse_excel_required(raw):
+    if isinstance(raw, bool):
+        return raw, True
+    val = str(raw if raw is not None else "").strip().lower()
+    if val in ("", "no", "false", "0", "n"):
+        return False, True
+    if val in ("yes", "true", "1", "y"):
+        return True, True
+    return False, False
+
+
+def _parse_excel_branching(raw, options, q_type, valid_section_titles):
+    """Parses Go To Section cell. Supports a single section name or 'Option -> Section; ...' pairs."""
+    text = str(raw or "").strip()
+    if not text:
+        return {}, []
+    errors = []
+    if q_type not in EXCEL_BRANCH_TYPES:
+        errors.append("Go To Section is only supported for multiple_choice or dropdown.")
+        return {}, errors
+
+    mapping = {}
+    if "->" in text or ":" in text:
+        parts = [p.strip() for p in re.split(r"[;\n]+", text) if p.strip()]
+        opt_lookup = {o.lower(): o for o in options}
+        for part in parts:
+            if "->" in part:
+                opt_raw, sec_raw = part.split("->", 1)
+            elif ":" in part:
+                opt_raw, sec_raw = part.split(":", 1)
+            else:
+                errors.append(f"Invalid Go To Section rule '{part}'.")
+                continue
+            opt_name = opt_lookup.get(opt_raw.strip().lower())
+            sec_name = sec_raw.strip()
+            if not opt_name:
+                errors.append(f"Option '{opt_raw.strip()}' not found in Options.")
+                continue
+            if sec_name.lower() not in valid_section_titles:
+                errors.append(f"Invalid section '{sec_name}' in Go To Section.")
+                continue
+            mapping[opt_name] = sec_name
+    else:
+        if text.lower() not in valid_section_titles:
+            errors.append(f"Invalid section '{text}' in Go To Section.")
+        elif options:
+            mapping[options[0]] = text
+    return mapping, errors
+
+
+@login_required
+def form_import_excel_template(request, pk):
+    """Downloads a sample .xlsx template for importing questions."""
+    _owned_form(request, pk)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Questions"
+    headers = ["Section", "Question", "Type", "Options", "Required", "Go To Section"]
+    ws.append(headers)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    ws.append([
+        "Role Selection",
+        "What is your role?",
+        "multiple_choice",
+        "Faculty, Student",
+        "yes",
+        "Faculty -> Faculty Details; Student -> Student Details",
+    ])
+    ws.append(["Faculty Details", "Department", "dropdown", "CSE, ECE, ME, Civil", "yes", ""])
+    ws.append(["Student Details", "Enrollment Number", "short_answer", "", "yes", ""])
+    ws.append(["Student Details", "Additional Feedback", "paragraph", "", "no", ""])
+    for col in ws.columns:
+        max_len = max(len(str(c.value or "")) for c in col)
+        ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 4, 14), 48)
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    res = HttpResponse(
+        buf.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    res["Content-Disposition"] = 'attachment; filename="livepoll_import_template.xlsx"'
+    return res
+
+
+@login_required
+@require_POST
+def form_import_excel_preview(request, pk):
+    """Validates an uploaded .xlsx file, stores it in MEDIA_ROOT/imports/, and returns row-level preview."""
+    form = _owned_form(request, pk)
+    upload = request.FILES.get("file")
+    if not upload:
+        return JsonResponse({"status": "error", "message": "Please choose an Excel (.xlsx) file."}, status=400)
+    if not upload.name.lower().endswith(".xlsx"):
+        return JsonResponse({"status": "error", "message": "Only .xlsx Excel files are supported."}, status=400)
+    if upload.size == 0:
+        return JsonResponse({"status": "error", "message": "The uploaded Excel file is empty."}, status=400)
+    if upload.size > MAX_IMPORT_EXCEL_BYTES:
+        return JsonResponse({"status": "error", "message": "Excel file exceeds the 5 MB limit."}, status=400)
+
+    imports_dir = Path(settings.MEDIA_ROOT) / "imports"
+    imports_dir.mkdir(parents=True, exist_ok=True)
+    stamp = timezone.now().strftime("%Y%m%d_%H%M%S")
+    safe_name = get_valid_filename(Path(upload.name).name) or "import.xlsx"
+    saved_path = imports_dir / f"form_{form.pk}_{stamp}_{secrets.token_hex(4)}_{safe_name}"
+    with open(saved_path, "wb") as dst:
+        for chunk in upload.chunks():
+            dst.write(chunk)
+
+    try:
+        wb = openpyxl.load_workbook(saved_path, read_only=True, data_only=True)
+    except Exception:
+        return JsonResponse({"status": "error", "message": "Could not read Excel file. Please upload a valid .xlsx workbook."}, status=400)
+
+    try:
+        ws = wb.active
+        raw_rows = list(ws.iter_rows(values_only=True))
+    finally:
+        wb.close()
+
+    # Strip trailing completely empty rows
+    while raw_rows and all(c is None or str(c).strip() == "" for c in raw_rows[-1]):
+        raw_rows.pop()
+
+    if not raw_rows:
+        return JsonResponse({"status": "error", "message": "The Excel sheet is empty."}, status=400)
+
+    header = [str(c or "").strip().lower() for c in raw_rows[0]]
+    col_idx = {}
+    for idx, name in enumerate(header):
+        if name in ("section", "section title"):
+            col_idx["section"] = idx
+        elif name in ("question", "question title"):
+            col_idx["question"] = idx
+        elif name in ("type", "question type"):
+            col_idx["type"] = idx
+        elif name in ("options", "choices"):
+            col_idx["options"] = idx
+        elif name in ("required", "is required"):
+            col_idx["required"] = idx
+        elif name in ("go to section", "goto section", "branching"):
+            col_idx["goto"] = idx
+
+    if "question" not in col_idx or "type" not in col_idx:
+        return JsonResponse({
+            "status": "error",
+            "message": "Missing required header columns. Expected: Section, Question, Type, Options, Required, Go To Section.",
+        }, status=400)
+
+    data_rows = raw_rows[1:]
+    if not data_rows:
+        return JsonResponse({"status": "error", "message": "The Excel file has headers but no question rows."}, status=400)
+    if len(data_rows) > MAX_IMPORT_EXCEL_ROWS:
+        return JsonResponse({
+            "status": "error",
+            "message": f"Too many rows ({len(data_rows)}). Maximum allowed per import is {MAX_IMPORT_EXCEL_ROWS}.",
+        }, status=400)
+
+    def _cell(row, key):
+        i = col_idx.get(key)
+        if i is None or i >= len(row):
+            return ""
+        return row[i]
+
+    # Known section titles = existing form sections + section names introduced in the sheet
+    valid_section_titles = {s.title.strip().lower() for s in form.sections.all() if s.title.strip()}
+    for r in data_rows:
+        sec_val = str(_cell(r, "section") or "").strip()
+        if sec_val:
+            valid_section_titles.add(sec_val.lower())
+
+    preview_rows = []
+    valid_rows = []
+    for r_idx, row in enumerate(data_rows, start=2):
+        if all(c is None or str(c).strip() == "" for c in row):
+            continue
+        sec_name = str(_cell(row, "section") or "").strip()
+        q_title = str(_cell(row, "question") or "").strip()
+        raw_type = str(_cell(row, "type") or "").strip().lower()
+        q_type = EXCEL_TYPE_ALIASES.get(raw_type, "")
+        options = _split_excel_options(_cell(row, "options"))
+        req_val, req_ok = _parse_excel_required(_cell(row, "required"))
+        raw_goto = str(_cell(row, "goto") or "").strip()
+
+        errors = []
+        if not q_title:
+            errors.append("Empty question text.")
+        if not q_type:
+            errors.append(f"Unknown question type '{raw_type}'.")
+        if q_type in EXCEL_CHOICE_TYPES and not options:
+            errors.append(f"Options are required for '{q_type}'.")
+        if not req_ok:
+            errors.append("Required must be yes or no.")
+        branch_map, branch_errs = _parse_excel_branching(raw_goto, options, q_type or raw_type, valid_section_titles)
+        errors.extend(branch_errs)
+
+        row_info = {
+            "row_num": r_idx,
+            "section": sec_name or "(Default section)",
+            "section_raw": sec_name,
+            "question": q_title,
+            "type": q_type or raw_type,
+            "options": options,
+            "required": req_val,
+            "go_to_section": raw_goto,
+            "branch_map": branch_map,
+            "errors": errors,
+            "valid": len(errors) == 0,
+        }
+        preview_rows.append(row_info)
+        if not errors:
+            valid_rows.append(row_info)
+
+    if not preview_rows:
+        return JsonResponse({"status": "error", "message": "No non-empty question rows found in the file."}, status=400)
+
+    token = secrets.token_urlsafe(16)
+    request.session[f"excel_import_{form.pk}"] = {"token": token, "rows": valid_rows}
+    return JsonResponse({
+        "status": "ok",
+        "token": token,
+        "rows": preview_rows,
+        "valid_count": len(valid_rows),
+        "error_count": len(preview_rows) - len(valid_rows),
+    })
+
+
+@login_required
+@require_POST
+def form_import_excel_confirm(request, pk):
+    """Saves previously validated Excel rows into the form in the exact row order."""
+    form = _owned_form(request, pk)
+    try:
+        data = json.loads(request.body.decode("utf-8"))
+    except Exception:
+        data = request.POST
+    token = (data.get("token") or "").strip()
+    staged = request.session.get(f"excel_import_{form.pk}")
+    if not staged or not token or staged.get("token") != token:
+        return JsonResponse({"status": "error", "message": "Import session expired. Please upload the file again."}, status=400)
+
+    valid_rows = staged.get("rows") or []
+    if not valid_rows:
+        return JsonResponse({"status": "error", "message": "No valid rows to import."}, status=400)
+
+    with transaction.atomic():
+        existing_secs = list(form.sections.order_by("order", "id"))
+        sec_by_title = {s.title.strip().lower(): s for s in existing_secs if s.title.strip()}
+        next_sec_order = (existing_secs[-1].order + 1) if existing_secs else 0
+        default_sec = existing_secs[-1] if existing_secs else None
+
+        # Pre-create any new sections referenced so branching targets resolve cleanly
+        for r in valid_rows:
+            sec_title = (r.get("section_raw") or "").strip()
+            if sec_title and sec_title.lower() not in sec_by_title:
+                sec = FormSection.objects.create(form=form, title=sec_title, order=next_sec_order)
+                sec_by_title[sec_title.lower()] = sec
+                next_sec_order += 1
+
+        if default_sec is None:
+            if existing_secs:
+                default_sec = existing_secs[-1]
+            elif sec_by_title:
+                default_sec = next(iter(sec_by_title.values()))
+            else:
+                default_sec = FormSection.objects.create(form=form, title="Section 1", order=0)
+
+        next_q_order = {}
+        created_count = 0
+        for r in valid_rows:
+            sec_title = (r.get("section_raw") or "").strip()
+            target_sec = sec_by_title.get(sec_title.lower()) if sec_title else default_sec
+            if target_sec.pk not in next_q_order:
+                last_q = target_sec.questions.order_by("-order").values_list("order", flat=True).first()
+                next_q_order[target_sec.pk] = (last_q + 1) if last_q is not None else 0
+
+            q_order = next_q_order[target_sec.pk]
+            next_q_order[target_sec.pk] = q_order + 1
+
+            q = FormQuestion.objects.create(
+                form=form,
+                section=target_sec,
+                question_type=r["type"],
+                title=r["question"],
+                required=bool(r.get("required")),
+                order=q_order,
+            )
+            branch_map = r.get("branch_map") or {}
+            for o_idx, opt_text in enumerate(r.get("options") or []):
+                target_title = branch_map.get(opt_text, "").strip().lower()
+                goto_sec = sec_by_title.get(target_title) if target_title else None
+                FormOption.objects.create(
+                    question=q,
+                    text=opt_text,
+                    order=o_idx,
+                    go_to_section=goto_sec,
+                )
+            created_count += 1
+
+        form.save(update_fields=["updated_at"])
+
+    request.session.pop(f"excel_import_{form.pk}", None)
+    return JsonResponse({
+        "status": "ok",
+        "imported": created_count,
+        "message": f"Imported {created_count} question{'s' if created_count != 1 else ''} from Excel.",
+    })
 
 
 # ==============================================================================
 # 3. PUBLIC RESPONDENT VIEW & SUBMISSION
 # ==============================================================================
 
+def _respondent_pid(request):
+    pid = request.session.get("respondent_pid")
+    if not pid:
+        pid = secrets.token_hex(16)
+        request.session["respondent_pid"] = pid
+    return pid
+
+
+def _existing_response(request, form):
+    """The response this browser or signed-in account already sent, if any."""
+    done = FormResponse.objects.filter(form=form, is_complete=True)
+    if request.user.is_authenticated:
+        found = done.filter(user=request.user).first()
+        if found:
+            return found
+    pid = request.session.get("respondent_pid")
+    return done.filter(respondent_id=pid).first() if pid else None
+
+
+def _edit_url(request, form, response_obj):
+    if not (form.allow_response_editing and response_obj and response_obj.edit_token):
+        return ""
+    base = request.build_absolute_uri(reverse("public_form_view", args=[form.share_code]))
+    return f"{base}?edit={response_obj.edit_token}"
+
+
+def _prefill(response_obj):
+    """Answers keyed by question id, used to pre-fill the form when a respondent edits."""
+    out = {}
+    if not response_obj:
+        return out
+    for ans in response_obj.answers.prefetch_related("selected_options"):
+        grid = {}
+        for row_id, cols in (ans.grid_data or {}).items():
+            grid[str(row_id)] = [str(c) for c in (cols if isinstance(cols, list) else [cols])]
+        out[ans.question_id] = {
+            "text": ans.text_value,
+            "selected": {o.pk for o in ans.selected_options.all()},
+            "other": ans.other_text,
+            "scale": ans.scale_value,
+            "grid": grid,
+            "file": ans.file.name.rsplit("/", 1)[-1] if ans.file else "",
+        }
+    return out
+
+
 @xframe_options_exempt
 def public_form_view(request, share_code):
-    """Publicly accessible responsive respondent form with sections and conditional branching."""
+    """Public respondent form with sections, branching and (optionally) editing a sent response."""
     form = get_object_or_404(Form, share_code=share_code)
-    is_preview = (
-        bool(request.GET.get("preview"))
-        or (request.user.is_authenticated and request.user == form.owner and request.GET.get("mode") == "preview")
-    )
+    is_owner = request.user.is_authenticated and request.user == form.owner
+    is_preview = is_owner and (bool(request.GET.get("preview")) or request.GET.get("mode") == "preview")
 
-    # Check availability (skip check if creator is in preview mode)
+    edit_resp = None
+    token = request.GET.get("edit", "").strip()
+    if token and form.allow_response_editing:
+        edit_resp = FormResponse.objects.filter(form=form, edit_token=token, is_complete=True).first()
+
     if not is_preview:
         if not form.is_accepting:
             return render(request, "polls/forms/closed.html", {"form": form})
+        if form.limit_one_response and not edit_resp:
+            existing = _existing_response(request, form)
+            if existing:
+                return render(request, "polls/forms/already_submitted.html", {
+                    "form": form,
+                    "edit_url": _edit_url(request, form, existing),
+                })
 
-        # Check authenticated limit-one constraint
-        if form.limit_one_response and request.user.is_authenticated:
-            existing = FormResponse.objects.filter(form=form, user=request.user, is_complete=True).first()
-            if existing and not form.allow_response_editing:
-                return render(request, "polls/forms/already_submitted.html", {"form": form})
+    prefill = _prefill(edit_resp)
+    sections_ctx = []
+    for sec in form.sections.prefetch_related("questions__options", "questions__grid_rows", "questions__grid_columns"):
+        questions = list(sec.questions.all())
+        if form.shuffle_questions:
+            random.shuffle(questions)
+        items = []
+        for q in questions:
+            options = list(q.options.all())
+            if q.shuffle_options:
+                random.shuffle(options)
+            answer = prefill.get(q.pk, {})
+            grid_choice = answer.get("grid", {})
+            items.append({
+                "q": q,
+                "kind": input_kind(q),
+                "options": options,
+                "answer": answer,
+                "rows": [{"row": r, "chosen": grid_choice.get(str(r.pk), [])} for r in q.grid_rows.all()],
+                "columns": list(q.grid_columns.all()),
+                "scale_values": list(range(q.scale_min, q.scale_max + 1)),
+                "accept": ",".join("." + x.strip().lower() for x in q.allowed_file_types.split(",") if x.strip()),
+            })
+        sections_ctx.append({"sec": sec, "questions": items})
 
-    sections = form.sections.prefetch_related(
-        "questions__options",
-        "questions__grid_rows",
-        "questions__grid_columns",
-    ).all()
-
-    context = {
+    return render(request, "polls/forms/respondent.html", {
         "form": form,
-        "sections": sections,
+        "sections_ctx": sections_ctx,
+        "section_count": len(sections_ctx),
         "is_preview": is_preview,
-    }
-    return render(request, "polls/forms/respondent.html", context)
+        "edit_resp": edit_resp,
+        "edit_token": token if edit_resp else "",
+    })
+
+
+def _posted(post, q, suffix=""):
+    for name in (f"question_{q.pk}{suffix}", f"q_{q.pk}{suffix}"):
+        if name in post:
+            return post.get(name)
+    return None
+
+
+def _posted_list(post, q, suffix=""):
+    return post.getlist(f"question_{q.pk}{suffix}") or post.getlist(f"q_{q.pk}{suffix}")
+
+
+def section_path(sections, post):
+    """The sections a respondent actually went through, worked out from their answers (not trusted from the browser)."""
+    index_of = {s.pk: i for i, s in enumerate(sections)}
+    path, seen, i = [], set(), 0
+    while 0 <= i < len(sections) and i not in seen:
+        seen.add(i)
+        sec = sections[i]
+        path.append(sec)
+        target = None
+        for q in sec.questions.all():
+            if q.question_type in BRANCH_TYPES:
+                picked = _posted(post, q)
+                for opt in q.options.all():
+                    if picked is not None and str(opt.pk) == str(picked) and opt.go_to_section_id in index_of:
+                        target = index_of[opt.go_to_section_id]
+        if target is not None:
+            i = target
+            continue
+        if sec.after_section_action == "submit":
+            break
+        if sec.after_section_action == "goto" and sec.goto_section_id in index_of:
+            i = index_of[sec.goto_section_id]
+            continue
+        i += 1
+    return path
+
+
+def _check_text(q, val):
+    kind = input_kind(q)
+    title = q.title or "this question"
+    if kind == "email":
+        try:
+            validate_email(val)
+        except ValidationError:
+            raise ValueError(f"Enter a valid email address for '{title}'.")
+    elif kind == "phone":
+        if not valid_phone(val):
+            raise ValueError(f"Enter a valid phone number for '{title}' (7 to 15 digits, may start with +).")
+    elif kind == "number":
+        try:
+            float(val)
+        except ValueError:
+            raise ValueError(f"'{title}' needs a number.")
+    elif kind == "url":
+        try:
+            URLValidator()(val)
+        except ValidationError:
+            raise ValueError(f"Enter a valid link (starting with http:// or https://) for '{title}'.")
+    if q.min_length and len(val) < q.min_length:
+        raise ValueError(f"'{title}' needs at least {q.min_length} characters.")
+    limit = q.max_length or 10000
+    if len(val) > limit:
+        raise ValueError(f"'{title}' can be at most {limit} characters.")
+
+
+def _save_answer(q, request, response_obj, form, old_files):
+    """Validate and store one answer. Returns (points earned, points possible)."""
+    post = request.POST
+    t = q.question_type
+    title = q.title or "this question"
+    if t in CONTENT_TYPES:
+        return 0.0, 0.0
+    qr = QuestionResponse(response=response_obj, question=q)
+    earned = possible = 0.0
+    gradable = form.is_quiz and q.points > 0
+
+    if t in TEXT_TYPES:
+        val = (_posted(post, q) or "").strip()
+        if q.required and not val:
+            raise ValueError(f"'{title}' is required.")
+        if val:
+            _check_text(q, val)
+        qr.text_value = val
+        qr.save()
+
+    elif t in ("date", "time"):
+        val = (_posted(post, q) or "").strip()
+        if q.required and not val:
+            raise ValueError(f"'{title}' is required.")
+        if val:
+            formats = ("%Y-%m-%d",) if t == "date" else ("%H:%M", "%H:%M:%S")
+            for fmt in formats:
+                try:
+                    datetime.strptime(val, fmt)
+                    break
+                except ValueError:
+                    continue
+            else:
+                raise ValueError(f"Enter a valid {t} for '{title}'.")
+        qr.text_value = val
+        qr.save()
+
+    elif t == "linear_scale":
+        val = (_posted(post, q) or "").strip()
+        if q.required and not val:
+            raise ValueError(f"Choose a rating for '{title}'.")
+        if val:
+            try:
+                num = int(val)
+            except ValueError:
+                raise ValueError(f"Choose a rating for '{title}'.")
+            if not q.scale_min <= num <= q.scale_max:
+                raise ValueError(f"The rating for '{title}' must be between {q.scale_min} and {q.scale_max}.")
+            qr.scale_value = num
+        qr.save()
+
+    elif t in BRANCH_TYPES:
+        picked = (_posted(post, q) or "").strip()
+        other = (_posted(post, q, "_other") or "").strip()[:255]
+        if gradable:
+            possible = float(q.points)
+        if picked in (OTHER_VALUE, "other") and q.has_other_option:
+            if not other:
+                raise ValueError(f"Please type your 'Other' answer for '{title}'.")
+            qr.other_text = other
+            qr.is_correct = False if gradable else None
+            qr.save()
+        elif picked:
+            opt = next((o for o in q.options.all() if str(o.pk) == picked), None)
+            if opt is None:
+                raise ValueError(f"That choice is no longer available for '{title}'. Please reload the form.")
+            if gradable:
+                qr.is_correct = opt.is_correct
+                qr.points_awarded = float(q.points) if opt.is_correct else 0.0
+                earned = qr.points_awarded
+            qr.save()
+            qr.selected_options.add(opt)
+        elif q.required:
+            raise ValueError(f"Choose an answer for '{title}'.")
+        else:
+            qr.save()
+
+    elif t == "checkboxes":
+        picked = set(_posted_list(post, q))
+        opts = [o for o in q.options.all() if str(o.pk) in picked]
+        other = ""
+        if q.has_other_option and (OTHER_VALUE in picked or "other" in picked):
+            other = (_posted(post, q, "_other") or "").strip()[:255]
+            if not other:
+                raise ValueError(f"Please type your 'Other' answer for '{title}'.")
+        count = len(opts) + (1 if other else 0)
+        if q.required and count == 0:
+            raise ValueError(f"Select at least one option for '{title}'.")
+        if count and q.min_selections and count < q.min_selections:
+            raise ValueError(f"Select at least {q.min_selections} options for '{title}'.")
+        if q.max_selections and count > q.max_selections:
+            raise ValueError(f"Select at most {q.max_selections} options for '{title}'.")
+        qr.other_text = other
+        if gradable:
+            possible = float(q.points)
+            correct = {o.pk for o in q.options.all() if o.is_correct}
+            qr.is_correct = bool(correct) and correct == {o.pk for o in opts} and not other
+            qr.points_awarded = float(q.points) if qr.is_correct else 0.0
+            earned = qr.points_awarded
+        qr.save()
+        qr.selected_options.set(opts)
+
+    elif t in GRID_TYPES:
+        col_ids = {str(c.pk) for c in q.grid_columns.all()}
+        rows = list(q.grid_rows.all())
+        answers = {}
+        for row in rows:
+            names = (f"question_{q.pk}_row_{row.pk}", f"q_{q.pk}_row_{row.pk}")
+            if t == "mc_grid":
+                chosen = next((post.get(n) for n in names if post.get(n)), "")
+                if chosen in col_ids:
+                    answers[str(row.pk)] = chosen
+            else:
+                chosen = next((post.getlist(n) for n in names if post.getlist(n)), [])
+                chosen = [c for c in chosen if c in col_ids]
+                if chosen:
+                    answers[str(row.pk)] = chosen
+        if q.required and len(answers) < len(rows):
+            raise ValueError(f"Answer every row for '{title}'.")
+        qr.grid_data = answers
+        qr.save()
+
+    elif t == "file_upload":
+        uploaded = request.FILES.get(f"question_{q.pk}") or request.FILES.get(f"q_{q.pk}")
+        if uploaded:
+            ext = uploaded.name.rsplit(".", 1)[-1].lower() if "." in uploaded.name else ""
+            allowed = [x.strip().lower() for x in q.allowed_file_types.split(",") if x.strip()]
+            if allowed and ext not in allowed:
+                raise ValueError(f"File type .{ext or '?'} is not allowed for '{title}'. Allowed: {', '.join(allowed)}.")
+            if uploaded.size > q.max_file_size_mb * 1024 * 1024:
+                raise ValueError(f"The file for '{title}' is larger than {q.max_file_size_mb} MB.")
+            qr.file = uploaded
+        elif old_files.get(q.pk):
+            qr.file = old_files[q.pk]
+        elif q.required:
+            raise ValueError(f"Upload a file for '{title}'.")
+        qr.save()
+
+    return earned, possible
 
 
 @xframe_options_exempt
 @require_POST
 def public_form_submit(request, share_code):
-    """Processes respondent form submission, validates fields, grades quizzes, and stores answers."""
+    """Validates and stores a response (or updates one when editing), and grades quizzes."""
     form = get_object_or_404(Form, share_code=share_code)
+    is_owner = request.user.is_authenticated and request.user == form.owner
+    is_preview = is_owner and bool(request.POST.get("is_preview"))
+    wants_json = _wants_json(request)
 
-    if not form.is_accepting and not request.POST.get("is_preview"):
-        return JsonResponse({"status": "error", "message": form.closed_message}, status=403)
+    def fail(message, status=400):
+        if wants_json:
+            return JsonResponse({"status": "error", "message": message}, status=status)
+        messages.error(request, message)
+        url = reverse("public_form_view", args=[share_code])
+        if request.POST.get("edit_token"):
+            url += f"?edit={request.POST.get('edit_token')}"
+        elif is_preview:
+            url += "?preview=1"
+        return redirect(url)
 
-    # Respondent identity
-    respondent_id = request.session.get("respondent_pid")
-    if not respondent_id:
-        respondent_id = secrets.token_hex(16)
-        request.session["respondent_pid"] = respondent_id
+    edit_resp = None
+    token = request.POST.get("edit_token", "").strip()
+    if token:
+        if not form.allow_response_editing:
+            return fail("Editing responses is turned off for this form.", 403)
+        edit_resp = FormResponse.objects.filter(form=form, edit_token=token, is_complete=True).first()
+        if edit_resp is None:
+            return fail("This edit link is not valid any more.", 403)
+
+    if not is_preview and not form.is_accepting:
+        if wants_json:
+            return JsonResponse({"status": "error", "message": form.closed_message}, status=403)
+        return render(request, "polls/forms/closed.html", {"form": form}, status=403)
+
+    respondent_id = _respondent_pid(request)
 
     email = request.POST.get("respondent_email", "").strip()
-    if form.collect_emails and not email:
-        return JsonResponse({"status": "error", "message": "Email address is required."}, status=400)
+    if form.collect_emails:
+        try:
+            validate_email(email)
+        except ValidationError:
+            return fail("Enter a valid email address.")
 
-    req_user = getattr(request, "user", None)
-    is_authenticated_user = bool(req_user and req_user.is_authenticated)
+    if form.limit_one_response and not edit_resp and not is_preview and _existing_response(request, form):
+        return fail("You have already submitted this form.")
 
-    # Handle limit one response
-    if form.limit_one_response and is_authenticated_user:
-        if FormResponse.objects.filter(form=form, user=req_user, is_complete=True).exists():
-            return JsonResponse({"status": "error", "message": "You have already submitted this form."}, status=400)
+    # Spam protection: only a limited number of new responses per network address per 10 minutes.
+    rate_key = None
+    if not edit_resp and not is_preview:
+        from .views import _request_ip
+        rate_key = f"form-submit:{form.pk}:{hash_ip(_request_ip(request))}"
+        if cache.get(rate_key, 0) >= settings.FORM_SUBMIT_MAX_PER_10MIN:
+            return fail("Too many submissions from your network. Please wait a few minutes and try again.", 429)
 
-    client_ip = request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", ""))
-    client_ip_hash = hash_ip(client_ip)
+    if form.max_responses and not edit_resp and not is_preview and form.response_count >= form.max_responses:
+        return fail(form.closed_message, 403)
 
     try:
-        completion_seconds = int(request.POST.get("completion_seconds", 0))
+        completion_seconds = max(0, min(int(request.POST.get("completion_seconds", 0)), 86400))
     except (ValueError, TypeError):
         completion_seconds = 0
 
+    sections = list(form.sections.prefetch_related("questions__options", "questions__grid_rows", "questions__grid_columns"))
+    path = section_path(sections, request.POST)
+    questions = [q for sec in path for q in sec.questions.all()]
+
     try:
         with transaction.atomic():
-            response_obj = FormResponse.objects.create(
-                form=form,
-                respondent_id=respondent_id,
-                user=req_user if is_authenticated_user else None,
-                respondent_email=email,
-                ip_hash=client_ip_hash,
-                completion_seconds=completion_seconds,
-                is_complete=True,
-            )
-
-            total_earned_score = 0.0
-            total_possible_score = 0.0
-
-            active_sections = list(form.sections.all())
-            visited_raw = request.POST.get("visited_sections", "").strip()
-            if visited_raw and len(active_sections) > 1:
-                active_ids = {s.pk for s in active_sections}
-                visited_ids = []
-                for tok in visited_raw.split(","):
-                    tok = tok.strip()
-                    if tok.isdigit() and int(tok) in active_ids:
-                        visited_ids.append(int(tok))
-                if visited_ids:
-                    active_sections = [s for s in active_sections if s.pk in visited_ids]
-
-            if active_sections:
-                questions_to_process = form.questions.filter(section__in=active_sections).select_related("section").prefetch_related("options", "grid_rows", "grid_columns")
+            old_files = {}
+            if edit_resp:
+                response_obj = edit_resp
+                old_files = {a.question_id: a.file.name for a in response_obj.answers.all() if a.file}
+                response_obj.answers.all().delete()
+                response_obj.respondent_email = email or response_obj.respondent_email
+                response_obj.edited_at = timezone.now()
             else:
-                questions_to_process = form.questions.all().prefetch_related("options", "grid_rows", "grid_columns")
-
-            for q in questions_to_process:
-                q_name = f"question_{q.id}"
-                get_val = lambda suffix="": (
-                    request.POST.get(f"question_{q.id}{suffix}")
-                    if request.POST.get(f"question_{q.id}{suffix}") is not None
-                    else request.POST.get(f"q_{q.id}{suffix}")
+                response_obj = FormResponse.objects.create(
+                    form=form,
+                    respondent_id=respondent_id,
+                    user=request.user if request.user.is_authenticated else None,
+                    respondent_email=email,
+                    ip_hash=hash_ip(request.META.get("REMOTE_ADDR", "")),
+                    completion_seconds=completion_seconds,
+                    edit_token=secrets.token_urlsafe(18),
+                    is_complete=True,
+                    unique_key=(
+                        (f"u{request.user.pk}" if request.user.is_authenticated else f"p{respondent_id}")
+                        if form.limit_one_response and not is_preview else None
+                    ),
                 )
-                get_list = lambda suffix="": (
-                    request.POST.getlist(f"question_{q.id}{suffix}")
-                    or request.POST.getlist(f"q_{q.id}{suffix}")
-                )
 
-                q_res = QuestionResponse(response=response_obj, question=q)
+            earned_total = possible_total = 0.0
+            for q in questions:
+                earned, possible = _save_answer(q, request, response_obj, form, old_files)
+                earned_total += earned
+                possible_total += possible
 
-                if q.question_type == "short_answer" or q.question_type == "paragraph":
-                    raw = get_val() or ""
-                    val = raw.strip()
-                    if q.required and not val:
-                        raise ValueError(f"Question '{q.title}' is required.")
-                    q_res.text_value = val
-                    q_res.save()
+            response_obj.score = earned_total if form.is_quiz else 0.0
+            response_obj.total_possible_score = possible_total if form.is_quiz else 0.0
+            response_obj.percentage = round(earned_total / possible_total * 100, 1) if form.is_quiz and possible_total else 0.0
+            response_obj.save()
 
-                elif q.question_type == "date":
-                    raw = get_val() or ""
-                    val = raw.strip()
-                    if q.required and not val:
-                        raise ValueError(f"Question '{q.title}' is required.")
-                    q_res.text_value = val
-                    q_res.save()
-
-                elif q.question_type == "time":
-                    raw = get_val() or ""
-                    val = raw.strip()
-                    if q.required and not val:
-                        raise ValueError(f"Question '{q.title}' is required.")
-                    q_res.text_value = val
-                    q_res.save()
-
-                elif q.question_type == "linear_scale":
-                    val = get_val()
-                    if q.required and not val:
-                        raise ValueError(f"Rating for '{q.title}' is required.")
-                    if val:
-                        q_res.scale_value = int(val)
-                    q_res.save()
-
-                elif q.question_type in ("multiple_choice", "dropdown"):
-                    opt_id = get_val()
-                    other_raw = get_val("_other") or ""
-                    other_val = other_raw.strip()
-
-                    if opt_id == "other":
-                        q_res.other_text = other_val
-                        q_res.save()
-                    elif opt_id:
-                        q_res.save()
-                        opt = FormOption.objects.filter(id=opt_id, question=q).first()
-                        if opt:
-                            q_res.selected_options.add(opt)
-                            if form.is_quiz and q.points > 0:
-                                total_possible_score += q.points
-                                if opt.is_correct:
-                                    q_res.points_awarded = q.points
-                                    q_res.is_correct = True
-                                    total_earned_score += q.points
-                                else:
-                                    q_res.is_correct = False
-                                q_res.save()
-                    elif q.required:
-                        raise ValueError(f"Selection for '{q.title}' is required.")
-                    else:
-                        q_res.save()
-
-                elif q.question_type == "checkboxes":
-                    opt_ids = get_list()
-                    other_raw = get_val("_other") or ""
-                    other_val = other_raw.strip()
-
-                    if q.required and not opt_ids and not other_val:
-                        raise ValueError(f"Please select at least one option for '{q.title}'.")
-
-                    q_res.other_text = other_val
-                    q_res.save()
-                    selected_opts = list(FormOption.objects.filter(id__in=opt_ids, question=q))
-                    q_res.selected_options.set(selected_opts)
-
-                    # Quiz grading for checkboxes
-                    if form.is_quiz and q.points > 0:
-                        total_possible_score += q.points
-                        correct_opts = set(FormOption.objects.filter(question=q, is_correct=True).values_list("id", flat=True))
-                        chosen_ids = set(opt.id for opt in selected_opts)
-                        if correct_opts and chosen_ids == correct_opts:
-                            q_res.points_awarded = q.points
-                            q_res.is_correct = True
-                            total_earned_score += q.points
-                        else:
-                            q_res.is_correct = False
-                        q_res.save()
-
-                elif q.question_type in ("mc_grid", "checkbox_grid"):
-                    grid_answers = {}
-                    for row in q.grid_rows.all():
-                        row_key = f"{q_name}_row_{row.id}"
-                        if q.question_type == "mc_grid":
-                            chosen_col = request.POST.get(row_key)
-                            if chosen_col:
-                                grid_answers[str(row.id)] = chosen_col
-                        else:  # checkbox_grid
-                            chosen_cols = request.POST.getlist(row_key)
-                            if chosen_cols:
-                                grid_answers[str(row.id)] = chosen_cols
-
-                    if q.required and len(grid_answers) < q.grid_rows.count():
-                        raise ValueError(f"Please answer each row for '{q.title}'.")
-
-                    q_res.grid_data = grid_answers
-                    q_res.save()
-
-                elif q.question_type == "file_upload":
-                    uploaded_file = request.FILES.get(q_name)
-                    if q.required and not uploaded_file:
-                        raise ValueError(f"File upload is required for '{q.title}'.")
-                    if uploaded_file:
-                        # Validate extension & size securely
-                        ext = uploaded_file.name.split(".")[-1].lower()
-                        allowed = [x.strip().lower() for x in q.allowed_file_types.split(",") if x.strip()]
-                        if allowed and ext not in allowed:
-                            raise ValueError(f"File format .{ext} is not allowed. Supported formats: {', '.join(allowed)}")
-                        if uploaded_file.size > q.max_file_size_mb * 1024 * 1024:
-                            raise ValueError(f"File exceeds maximum allowed size of {q.max_file_size_mb} MB.")
-                        q_res.file = uploaded_file
-                    q_res.save()
-
-            # Update quiz calculations
-            if form.is_quiz:
-                response_obj.score = total_earned_score
-                response_obj.total_possible_score = total_possible_score
-                if total_possible_score > 0:
-                    response_obj.percentage = round((total_earned_score / total_possible_score) * 100, 1)
-                response_obj.save()
-
+            if is_preview:
+                transaction.set_rollback(True)
+    except IntegrityError:
+        # Two requests from the same person at once: the database allowed only one.
+        return fail("You have already submitted this form.")
     except (ValueError, ValidationError) as err:
-        error_msg = str(err)
-        if request.headers.get("x-requested-with") == "XMLHttpRequest" or "application/json" in request.headers.get("Accept", ""):
-            return JsonResponse({"status": "error", "message": error_msg}, status=400)
-        messages.error(request, error_msg)
-        return redirect("public_form_view", share_code=share_code)
+        message = err.messages[0] if isinstance(err, ValidationError) else str(err)
+        return fail(message)
+
+    if rate_key:
+        cache.set(rate_key, cache.get(rate_key, 0) + 1, 600)
+
+    if wants_json:
+        return JsonResponse({"status": "ok", "edit_url": "" if is_preview else _edit_url(request, form, response_obj)})
 
     return render(request, "polls/forms/submitted.html", {
         "form": form,
         "response": response_obj,
+        "is_preview": is_preview,
+        "was_edit": edit_resp is not None,
+        "confirmation_message": form.confirmation_message or "Your response has been recorded.",
+        "show_score": form.is_quiz and form.release_scores_immediately and response_obj.total_possible_score > 0,
+        "score": response_obj.score,
+        "max_score": response_obj.total_possible_score,
+        "percentage": response_obj.percentage,
+        "edit_url": "" if is_preview else _edit_url(request, form, response_obj),
+        "another_url": reverse("public_form_view", args=[form.share_code]) if form.show_submit_another and not form.limit_one_response else "",
     })
 
 
 # ==============================================================================
-# 4. RESPONSES DASHBOARD & ANALYTICS
+# 4. RESPONSES, SUMMARY, EXPORTS & LIVE PRESENTER
 # ==============================================================================
+
+def answer_display(ans):
+    """A readable answer: {"text": str} or {"list": [...]} or {"file_url": str}."""
+    q = ans.question
+    t = q.question_type
+    if t in CHOICE_TYPES:
+        items = [o.text for o in ans.selected_options.all()]
+        if ans.other_text:
+            items.append(f"Other: {ans.other_text}")
+        return {"list": items}
+    if t == "linear_scale":
+        return {"text": "" if ans.scale_value is None else str(ans.scale_value)}
+    if t in GRID_TYPES:
+        cols = {str(c.pk): c.text for c in q.grid_columns.all()}
+        items = []
+        for row in q.grid_rows.all():
+            val = (ans.grid_data or {}).get(str(row.pk))
+            if val:
+                vals = val if isinstance(val, list) else [val]
+                items.append(f"{row.text}: {', '.join(cols.get(str(v), '?') for v in vals)}")
+        return {"list": items}
+    if t == "file_upload":
+        return {"file_url": reverse("form_upload_download", args=[q.form_id, ans.pk]) if ans.file else ""}
+    return {"text": ans.text_value}
+
+
+def answer_plain(ans, sep="; "):
+    shown = answer_display(ans)
+    if "list" in shown:
+        return sep.join(shown["list"])
+    if "file_url" in shown:
+        return shown["file_url"]
+    return shown.get("text", "")
+
+
+def build_summary(form, responses):
+    """Per-question results for the Summary tab and the live presenter screen."""
+    total = responses.count()
+    summary = []
+    for q in _ordered_questions(form).prefetch_related("options", "grid_rows", "grid_columns"):
+        answers = QuestionResponse.objects.filter(question=q, response__in=responses)
+        item = {"question": q, "total_answered": 0, "kind": "text"}
+        t = q.question_type
+        if t in CHOICE_TYPES:
+            item["kind"] = "bars"
+            answered = answers.filter(Q(selected_options__isnull=False) | ~Q(other_text="")).distinct().count()
+            bars = []
+            for opt in q.options.all():
+                c = answers.filter(selected_options=opt).count()
+                bars.append({"label": opt.text, "count": c, "pct": round(c / answered * 100) if answered else 0, "is_correct": opt.is_correct})
+            other_count = answers.exclude(other_text="").count()
+            if other_count or q.has_other_option:
+                bars.append({"label": "Other", "count": other_count, "pct": round(other_count / answered * 100) if answered else 0, "is_correct": False})
+            item.update(bars=bars, total_answered=answered)
+        elif t == "linear_scale":
+            item["kind"] = "scale"
+            rated = answers.filter(scale_value__isnull=False)
+            answered = rated.count()
+            item["bars"] = []
+            for n in range(q.scale_min, q.scale_max + 1):
+                c = rated.filter(scale_value=n).count()
+                item["bars"].append({"label": str(n), "count": c, "pct": round(c / answered * 100) if answered else 0})
+            item["avg"] = round(rated.aggregate(a=Avg("scale_value"))["a"] or 0, 2)
+            item["total_answered"] = answered
+        elif t in GRID_TYPES:
+            item["kind"] = "grid"
+            cols = list(q.grid_columns.all())
+            rows = []
+            grid_answers = [a.grid_data or {} for a in answers]
+            for row in q.grid_rows.all():
+                counts = []
+                for col in cols:
+                    c = 0
+                    for g in grid_answers:
+                        v = g.get(str(row.pk))
+                        vals = v if isinstance(v, list) else ([v] if v else [])
+                        c += 1 if str(col.pk) in [str(x) for x in vals] else 0
+                    counts.append(c)
+                rows.append({"label": row.text, "counts": counts})
+            item.update(columns=[c.text for c in cols], grid_rows=rows,
+                        total_answered=sum(1 for g in grid_answers if g))
+        elif t == "file_upload":
+            item["kind"] = "files"
+            files = [reverse("form_upload_download", args=[form.pk, a.pk]) for a in answers if a.file]
+            item.update(files=files, total_answered=len(files))
+        else:
+            texts = list(answers.exclude(text_value="").order_by("-response__submitted_at").values_list("text_value", flat=True)[:50])
+            item.update(texts=texts, total_answered=answers.exclude(text_value="").count())
+        summary.append(item)
+    return total, summary
+
+
+def _parse_response_filters(request, form):
+    """Parses optional date_from, date_to, and section_id filters for responses and exports."""
+    raw_from = (request.GET.get("date_from") or "").strip()
+    raw_to = (request.GET.get("date_to") or "").strip()
+    raw_sec = (request.GET.get("section_id") or "").strip()
+    date_from = parse_date(raw_from) if raw_from else None
+    date_to = parse_date(raw_to) if raw_to else None
+    sec = None
+    if raw_sec:
+        sec_pk = _as_pk(raw_sec)
+        if sec_pk:
+            sec = form.sections.filter(pk=sec_pk).first()
+    return date_from, date_to, sec
+
 
 @login_required
 def form_responses_view(request, pk):
-    """Comprehensive Google Forms-style response dashboard (Summary, Question, Individual, CSV/Excel/PDF)."""
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
-    responses = form.responses.filter(is_complete=True).prefetch_related(
-        "answers__question",
-        "answers__selected_options",
-    )
+    """Responses dashboard: Summary, Question, Individual, exports, filters, and export history."""
+    form = _owned_form(request, pk)
+    date_from, date_to, filter_section = _parse_response_filters(request, form)
+    responses = form.responses.filter(is_complete=True)
+    if date_from:
+        responses = responses.filter(submitted_at__date__gte=date_from)
+    if date_to:
+        responses = responses.filter(submitted_at__date__lte=date_to)
 
-    total_count = responses.count()
+    total_count, summary = build_summary(form, responses)
     avg_seconds = responses.aggregate(Avg("completion_seconds"))["completion_seconds__avg"] or 0
     avg_score = responses.aggregate(Avg("score"))["score__avg"] or 0.0
+    avg_pct = responses.aggregate(Avg("percentage"))["percentage__avg"] or 0.0
 
-    # Question-wise Summary Data
-    questions_summary = []
-    for q in form.questions.exclude(question_type__in=["section_header", "image_card", "text_card"]):
-        total_ans = QuestionResponse.objects.filter(question=q, response__in=responses).count()
-        q_item = {
-            "question": q,
-            "total_answers": total_ans,
-            "total_answered": total_ans,
-            "all_responses": list(QuestionResponse.objects.filter(question=q, response__in=responses).select_related("response")),
-        }
+    ordered_qs = list(_ordered_questions(form))
+    if filter_section:
+        ordered_qs = [q for q in ordered_qs if q.section_id == filter_section.pk]
+    order = {q.pk: i for i, q in enumerate(ordered_qs)}
+    full = responses.prefetch_related(
+        "answers__question__grid_rows", "answers__question__grid_columns", "answers__selected_options",
+    )
+    individual = []
+    per_question = {q.pk: [] for q in ordered_qs}
+    for resp in full:
+        rows = []
+        for ans in sorted(resp.answers.all(), key=lambda a: order.get(a.question_id, 10**6)):
+            if ans.question_id not in order:
+                continue
+            shown = answer_display(ans)
+            rows.append({"question": ans.question, "shown": shown})
+            per_question[ans.question_id].append({"response": resp, "shown": shown})
+        individual.append({"response": resp, "answers": rows, "edit_url": _edit_url(request, form, resp)})
 
-        if q.question_type in ("multiple_choice", "checkboxes", "dropdown"):
-            opts_data = []
-            for opt in q.options.all():
-                c = QuestionResponse.objects.filter(question=q, selected_options=opt).count()
-                pct = round((c / total_count * 100), 1) if total_count > 0 else 0
-                opts_data.append({"text": opt.text, "count": c, "pct": pct, "is_correct": opt.is_correct})
-            other_count = QuestionResponse.objects.filter(question=q).exclude(other_text="").count()
-            if other_count:
-                opts_data.append({"text": "Other", "count": other_count, "pct": round((other_count / total_count * 100), 1) if total_count else 0, "is_correct": False})
-            q_item["chart_type"] = "doughnut" if q.question_type != "checkboxes" else "bar"
-            q_item["options_data"] = opts_data
+    filtered_summary = [item for item in summary if item["question"].pk in order] if filter_section else summary
+    by_question = [{"question": item["question"], "answers": per_question.get(item["question"].pk, [])} for item in filtered_summary]
 
-        elif q.question_type == "linear_scale":
-            scale_data = []
-            for n in range(q.scale_min, q.scale_max + 1):
-                c = QuestionResponse.objects.filter(question=q, scale_value=n).count()
-                pct = round((c / total_count * 100), 1) if total_count > 0 else 0
-                scale_data.append({"score": n, "count": c, "pct": pct})
-            q_item["scale_data"] = scale_data
-            q_item["avg_scale"] = round(QuestionResponse.objects.filter(question=q, scale_value__isnull=False).aggregate(Avg("scale_value"))["scale_value__avg"] or 0, 2)
-
-        elif q.question_type in ("short_answer", "paragraph"):
-            q_item["text_responses"] = list(QuestionResponse.objects.filter(question=q).exclude(text_value="").values_list("text_value", flat=True)[:50])
-
-        questions_summary.append(q_item)
-
-    # Individual respondents JSON for instant stepper
-    individual_list = []
-    for resp in responses:
-        ans_dict = {}
-        for ans in resp.answers.all():
-            if ans.question.question_type in ("multiple_choice", "dropdown"):
-                opts = [opt.text for opt in ans.selected_options.all()]
-                if ans.other_text:
-                    opts.append(f"Other: {ans.other_text}")
-                ans_dict[ans.question_id] = ", ".join(opts) or "—"
-            elif ans.question.question_type == "checkboxes":
-                opts = [opt.text for opt in ans.selected_options.all()]
-                if ans.other_text:
-                    opts.append(f"Other: {ans.other_text}")
-                ans_dict[ans.question_id] = opts
-            elif ans.question.question_type == "linear_scale":
-                ans_dict[ans.question_id] = ans.scale_value or "—"
-            elif ans.question.question_type == "file_upload":
-                ans_dict[ans.question_id] = ans.file.url if ans.file else "No file"
-            else:
-                ans_dict[ans.question_id] = ans.text_value or "—"
-
-        individual_list.append({
-            "id": resp.id,
-            "respondent_id": resp.respondent_id[:8],
-            "email": resp.respondent_email or "Anonymous",
-            "submitted_at": resp.submitted_at.strftime("%b %d, %Y, %I:%M %p"),
-            "score": resp.score if form.is_quiz else None,
-            "percentage": resp.percentage if form.is_quiz else None,
-            "answers": ans_dict,
-        })
-
-    context = {
+    return render(request, "polls/forms/responses.html", {
         "form": form,
+        "sections": form.sections.order_by("order", "id"),
+        "date_from": date_from.isoformat() if date_from else "",
+        "date_to": date_to.isoformat() if date_to else "",
+        "filter_section_id": filter_section.pk if filter_section else "",
+        "export_files": form.export_files.select_related("section")[:20],
         "total_count": total_count,
         "total_responses": total_count,
         "avg_minutes": round(avg_seconds / 60, 1),
         "avg_score": round(avg_score, 1),
-        "questions_summary": questions_summary,
-        "questions_analysis": questions_summary,
-        "individual_responses": [
-            {"response": resp, "answers": resp.answers.all()} for resp in responses
-        ],
-        "individual_json": json.dumps(individual_list),
-        "individual_count": len(individual_list),
-    }
-    return render(request, "polls/forms/responses.html", context)
+        "avg_pct": round(avg_pct, 1),
+        "questions_summary": filtered_summary,
+        "by_question": by_question,
+        "individual_responses": individual,
+    })
 
 
 @login_required
 @require_POST
 def form_delete_all_responses(request, pk):
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
+    form = _owned_form(request, pk)
     count = form.responses.count()
     form.responses.all().delete()
-    messages.success(request, f"Cleared all {count} responses.")
+    messages.success(request, f"Deleted all {count} responses.")
     return redirect("form_responses_view", pk=form.pk)
 
 
 @login_required
 @require_POST
 def form_delete_single_response(request, pk, resp_id):
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
+    form = _owned_form(request, pk)
     resp = get_object_or_404(FormResponse, pk=resp_id, form=form)
     resp.delete()
-    return JsonResponse({"status": "deleted", "message": "Response deleted successfully."})
+    if _wants_json(request):
+        return JsonResponse({"status": "deleted", "message": "Response deleted."})
+    messages.success(request, "Response deleted.")
+    return redirect("form_responses_view", pk=form.pk)
+
+
+def _export_rows(form):
+    questions = list(_ordered_questions(form))
+    headers = ["Submission ID", "Submitted", "Edited", "Respondent Email"]
+    if form.is_quiz:
+        headers.extend(["Score", "Total Points", "Percentage"])
+    headers.extend(q.title for q in questions)
+    yield headers
+    responses = form.responses.filter(is_complete=True).prefetch_related(
+        "answers__question__grid_rows", "answers__question__grid_columns", "answers__selected_options",
+    )
+    for resp in responses:
+        row = [
+            resp.id,
+            timezone.localtime(resp.submitted_at).strftime("%Y-%m-%d %H:%M:%S"),
+            timezone.localtime(resp.edited_at).strftime("%Y-%m-%d %H:%M:%S") if resp.edited_at else "",
+            resp.respondent_email or "Anonymous",
+        ]
+        if form.is_quiz:
+            row.extend([resp.score, resp.total_possible_score, f"{resp.percentage}%"])
+        ans_map = {ans.question_id: ans for ans in resp.answers.all()}
+        for q in questions:
+            ans = ans_map.get(q.id)
+            value = answer_plain(ans) if ans else ""
+            if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
+                value = "'" + value  # stop spreadsheet formula injection
+            row.append(value)
+        yield row
 
 
 @login_required
 def form_export_csv(request, pk):
-    """Exports all form submissions to clean CSV."""
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
-    responses = form.responses.filter(is_complete=True).prefetch_related("answers__question", "answers__selected_options")
-    questions = form.questions.exclude(question_type__in=["section_header", "image_card", "text_card"]).order_by("order")
-
+    """Exports all submissions to CSV."""
+    form = _owned_form(request, pk)
     output = io.StringIO()
     writer = csv.writer(output)
-
-    # Header row
-    headers = ["Submission ID", "Timestamp", "Respondent Email"]
-    if form.is_quiz:
-        headers.extend(["Score", "Total Points", "Percentage"])
-    for q in questions:
-        headers.append(f"Q: {q.title}")
-    writer.writerow(headers)
-
-    # Data rows
-    for resp in responses:
-        row = [resp.id, resp.submitted_at.strftime("%Y-%m-%d %H:%M:%S"), resp.respondent_email or "Anonymous"]
-        if form.is_quiz:
-            row.extend([resp.score, resp.total_possible_score, f"{resp.percentage}%"])
-
-        ans_map = {ans.question_id: ans for ans in resp.answers.all()}
-        for q in questions:
-            ans = ans_map.get(q.id)
-            if not ans:
-                row.append("")
-            elif q.question_type in ("multiple_choice", "dropdown", "checkboxes"):
-                opts = [o.text for o in ans.selected_options.all()]
-                if ans.other_text:
-                    opts.append(f"Other: {ans.other_text}")
-                row.append("; ".join(opts))
-            elif q.question_type == "linear_scale":
-                row.append(ans.scale_value or "")
-            elif q.question_type == "file_upload":
-                row.append(ans.file.url if ans.file else "")
-            else:
-                row.append(ans.text_value or "")
+    for row in _export_rows(form):
         writer.writerow(row)
-
     res = HttpResponse(output.getvalue(), content_type="text/csv")
     res["Content-Disposition"] = f'attachment; filename="form_{form.id}_responses.csv"'
     return res
 
 
-def form_qr_code(request, pk):
-    """Generates an SVG QR code for the public form link."""
-    form = get_object_or_404(Form, pk=pk)
-    url = request.build_absolute_uri(f"/f/{form.share_code}/")
-    try:
-        import qrcode
-        import qrcode.image.svg
-        image = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, border=1)
-        buffer = io.BytesIO()
-        image.save(buffer)
-        res = HttpResponse(buffer.getvalue(), content_type="image/svg+xml")
-    except Exception:
-        # Fallback inline SVG
-        res = HttpResponse(f'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><text x="10" y="60" font-size="12">QR Code</text></svg>', content_type="image/svg+xml")
+def _safe_excel_val(value):
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
+        return "'" + value
+    return value
 
+
+@login_required
+def form_export_excel(request, pk):
+    """Exports filtered responses + per-question summary to .xlsx, saves to MEDIA_ROOT/exports/<form_id>/, and records ExportFile."""
+    form = _owned_form(request, pk)
+    date_from, date_to, filter_section = _parse_response_filters(request, form)
+
+    questions = list(_ordered_questions(form))
+    if filter_section:
+        questions = [q for q in questions if q.section_id == filter_section.pk]
+
+    responses = form.responses.filter(is_complete=True)
+    if date_from:
+        responses = responses.filter(submitted_at__date__gte=date_from)
+    if date_to:
+        responses = responses.filter(submitted_at__date__lte=date_to)
+    responses_list = list(responses.prefetch_related(
+        "answers__question__grid_rows", "answers__question__grid_columns", "answers__selected_options",
+    ))
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Responses"
+
+    headers = ["Timestamp", "Respondent"]
+    if form.is_quiz:
+        headers.extend(["Score", "Total Points", "Percentage"])
+    headers.extend(q.title for q in questions)
+    ws.append(headers)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+
+    for resp in responses_list:
+        who = resp.respondent_email or (resp.user.get_full_name() or resp.user.username if resp.user_id else "") or "Anonymous"
+        row = [
+            timezone.localtime(resp.submitted_at).strftime("%Y-%m-%d %H:%M:%S"),
+            _safe_excel_val(who),
+        ]
+        if form.is_quiz:
+            row.extend([resp.score, resp.total_possible_score, f"{resp.percentage}%"])
+        ans_map = {ans.question_id: ans for ans in resp.answers.all()}
+        for q in questions:
+            ans = ans_map.get(q.id)
+            row.append(_safe_excel_val(answer_plain(ans, sep=", ") if ans else ""))
+        ws.append(row)
+
+    # Sheet 2: Summary (per-question counts per option)
+    ws_sum = wb.create_sheet("Summary")
+    ws_sum.append(["Question", "Type", "Option / Metric", "Count", "Percentage"])
+    for cell in ws_sum[1]:
+        cell.font = Font(bold=True)
+
+    _, summary_items = build_summary(form, responses)
+    q_ids = {q.pk for q in questions}
+    for item in summary_items:
+        q = item["question"]
+        if q.pk not in q_ids:
+            continue
+        if item["kind"] in ("bars", "scale"):
+            for b in item["bars"]:
+                ws_sum.append([_safe_excel_val(q.title), q.get_question_type_display(), _safe_excel_val(b["label"]), b["count"], f"{b['pct']}%"])
+        else:
+            ws_sum.append([_safe_excel_val(q.title), q.get_question_type_display(), "Total Answered", item["total_answered"], ""])
+
+    stamp = timezone.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
+    filename = f"form_{form.pk}_responses_{stamp}.xlsx"
+    rel_path = f"exports/{form.pk}/{filename}"
+    abs_path = Path(settings.MEDIA_ROOT) / rel_path
+    abs_path.parent.mkdir(parents=True, exist_ok=True)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    payload = buf.getvalue()
+    with open(abs_path, "wb") as f:
+        f.write(payload)
+
+    ExportFile.objects.create(
+        form=form,
+        created_by=request.user,
+        filename=filename,
+        file_path=rel_path,
+        file_size=len(payload),
+        row_count=len(responses_list),
+        date_from=date_from,
+        date_to=date_to,
+        section=filter_section,
+    )
+
+    res = HttpResponse(
+        payload,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    res["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return res
+
+
+@login_required
+def form_export_download(request, pk, export_id):
+    """Downloads a previously generated ExportFile from MEDIA_ROOT/exports/<form_id>/."""
+    form = _owned_form(request, pk)
+    exp = get_object_or_404(ExportFile, pk=export_id, form=form)
+    media_root = Path(settings.MEDIA_ROOT).resolve()
+    target = (media_root / exp.file_path).resolve()
+    if not str(target).startswith(str(media_root)) or not target.is_file():
+        raise Http404
+    return FileResponse(
+        open(target, "rb"),
+        as_attachment=True,
+        filename=exp.filename,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+@login_required
+def form_upload_download(request, pk, answer_id):
+    """A file a respondent uploaded. Only the form owner can download it."""
+    form = _owned_form(request, pk)
+    ans = get_object_or_404(QuestionResponse, pk=answer_id, response__form=form)
+    if not ans.file:
+        raise Http404
+    try:
+        handle = ans.file.open("rb")
+    except (FileNotFoundError, OSError):
+        raise Http404
+    return FileResponse(handle, as_attachment=True, filename=os.path.basename(ans.file.name))
+
+
+@login_required
+def form_qr_code(request, pk):
+    """SVG QR code for the public form link (owner only)."""
+    form = _owned_form(request, pk)
+    url = request.build_absolute_uri(reverse("public_form_view", args=[form.share_code]))
+    image = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, border=1)
+    buffer = io.BytesIO()
+    image.save(buffer)
+    res = HttpResponse(buffer.getvalue(), content_type="image/svg+xml")
     if request.GET.get("download") == "1":
         res["Content-Disposition"] = f'attachment; filename="form_{form.id}_qr.svg"'
     return res
 
 
 @login_required
-def form_export_excel(request, pk):
-    """Exports all form submissions to Excel-compatible format."""
-    form = get_object_or_404(Form, pk=pk, owner=request.user)
-    responses = form.responses.filter(is_complete=True).prefetch_related("answers__question", "answers__selected_options")
-    questions = form.questions.exclude(question_type__in=["section_header", "image_card", "text_card"]).order_by("order")
-
-    output = io.StringIO()
-    writer = csv.writer(output, delimiter="\t")
-    headers = ["Submission ID", "Timestamp", "Respondent Email"]
-    if form.is_quiz:
-        headers.extend(["Score", "Total Points", "Percentage"])
-    for q in questions:
-        headers.append(f"Q: {q.title}")
-    writer.writerow(headers)
-
-    for resp in responses:
-        row = [resp.id, resp.submitted_at.strftime("%Y-%m-%d %H:%M:%S"), resp.respondent_email or "Anonymous"]
-        if form.is_quiz:
-            row.extend([resp.score, resp.total_possible_score, f"{resp.percentage}%"])
-        ans_map = {ans.question_id: ans for ans in resp.answers.all()}
-        for q in questions:
-            ans = ans_map.get(q.id)
-            if not ans:
-                row.append("")
-            elif q.question_type in ("multiple_choice", "dropdown", "checkboxes"):
-                opts = [o.text for o in ans.selected_options.all()]
-                if ans.other_text:
-                    opts.append(f"Other: {ans.other_text}")
-                row.append("; ".join(opts))
-            elif q.question_type == "linear_scale":
-                row.append(ans.scale_value or "")
-            elif q.question_type == "file_upload":
-                row.append(ans.file.url if ans.file else "")
-            else:
-                row.append(ans.text_value or "")
-        writer.writerow(row)
-
-    res = HttpResponse(output.getvalue().encode("utf-16"), content_type="application/vnd.ms-excel; charset=utf-16")
-    res["Content-Disposition"] = f'attachment; filename="form_{form.id}_responses.xls"'
-    return res
+def form_present(request, pk):
+    """Full-screen live view: QR code to join plus results that update while people respond."""
+    form = _owned_form(request, pk)
+    return render(request, "polls/forms/present.html", {
+        "form": form,
+        "public_url": request.build_absolute_uri(reverse("public_form_view", args=[form.share_code])),
+    })
 
 
-def form_qr_code(request, pk):
-    """Generates an SVG QR code for the public form respondent URL."""
-    form = get_object_or_404(Form, pk=pk)
-    from django.urls import reverse
-    import qrcode
-    import qrcode.image.svg
-    url = request.build_absolute_uri(reverse("public_form_view", args=[form.share_code]))
-    image = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, border=1)
-    buffer = io.BytesIO()
-    image.save(buffer)
-    return HttpResponse(buffer.getvalue(), content_type="image/svg+xml")
+@login_required
+def form_live_data(request, pk):
+    """JSON feed for the live presenter screen."""
+    form = _owned_form(request, pk)
+    total, summary = build_summary(form, form.responses.filter(is_complete=True))
+    questions = []
+    for item in summary:
+        q = item["question"]
+        entry = {"id": q.pk, "title": q.title, "kind": item["kind"], "answered": item["total_answered"]}
+        if item["kind"] in ("bars", "scale"):
+            entry["bars"] = [{"label": b["label"], "count": b["count"], "pct": b["pct"]} for b in item["bars"]]
+        if item["kind"] == "scale":
+            entry["avg"] = item["avg"]
+        if item["kind"] == "grid":
+            entry["columns"] = item["columns"]
+            entry["rows"] = item["grid_rows"]
+        if item["kind"] == "text":
+            entry["texts"] = item["texts"][:12]
+        if item["kind"] == "files":
+            entry["count"] = len(item["files"])
+        questions.append(entry)
+    return JsonResponse({
+        "count": total,
+        "accepting": form.is_accepting,
+        "title": form.title,
+        "questions": questions,
+    })

@@ -421,9 +421,7 @@
 </div>
 
 <!-- Raw Individual Respondents JSON for Client Side Fast Stepper -->
-<script id="individual-data-json" type="application/json">
-  {{ individual_json|safe }}
-</script>
+{{ individual_json|json_script:"individual-data-json" }}
 
 <script>
   // -------------------------------------------------------------

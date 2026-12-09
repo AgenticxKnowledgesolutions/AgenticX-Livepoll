@@ -1,0 +1,1 @@
+{% if shown.list %}<ul class="fr-list">{% for it in shown.list %}<li>{{ it }}</li>{% endfor %}</ul>{% elif shown.file_url %}<a href="{{ shown.file_url }}" target="_blank" rel="noopener">Open uploaded file</a>{% elif shown.text %}<span class="fr-text">{{ shown.text }}</span>{% else %}<span class="fr-none">No answer</span>{% endif %}
