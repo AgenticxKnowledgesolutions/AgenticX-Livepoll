@@ -21,7 +21,7 @@ from django.core.validators import URLValidator, validate_email
 from django.core.files.storage import default_storage
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Count, Prefetch, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -405,12 +405,15 @@ def _wants_json(request):
 def forms_dashboard(request):
     """Lists all forms owned by the user with search, sort, and status filters."""
     query = request.GET.get("q", "").strip()
-    status_filter = request.GET.get("status", "all")
+    status_filter = request.GET.get("status", "active")
     sort_by = request.GET.get("sort", "updated")
 
-    forms = Form.objects.filter(owner=request.user)
+    base_qs = Form.objects.filter(owner=request.user)
+    forms = base_qs
 
-    if status_filter in ("published", "draft", "archived"):
+    if status_filter == "active":
+        forms = forms.filter(status="published", accepting_responses=True)
+    elif status_filter in ("published", "draft", "archived"):
         forms = forms.filter(status=status_filter)
     elif status_filter == "all":
         forms = forms.exclude(status="archived")
@@ -425,16 +428,20 @@ def forms_dashboard(request):
     else:  # default: recently updated
         forms = forms.order_by("-updated_at")
 
-    archived_count = Form.objects.filter(owner=request.user, status="archived").count()
-    active_count = Form.objects.filter(owner=request.user).exclude(status="archived").count()
+    active_count = base_qs.filter(status="published", accepting_responses=True).count()
+    published_count = base_qs.filter(status="published").count()
+    draft_count = base_qs.filter(status="draft").count()
+    archived_count = base_qs.filter(status="archived").count()
 
     context = {
         "forms": forms,
         "query": query,
         "status_filter": status_filter,
         "sort_by": sort_by,
-        "archived_count": archived_count,
         "active_count": active_count,
+        "published_count": published_count,
+        "draft_count": draft_count,
+        "archived_count": archived_count,
         "form_templates_primary": [t for t in FORM_TEMPLATES if t.get("primary")],
         "form_templates_more": [t for t in FORM_TEMPLATES if not t.get("primary")],
     }
@@ -451,7 +458,7 @@ def form_create_blank(request):
     form = Form.objects.create(
         owner=request.user,
         title=title,
-        status="published",
+        status="draft",
         theme_preset="classic_linen",
     )
     section = FormSection.objects.create(form=form, title="", order=0)
@@ -488,7 +495,7 @@ def form_create_from_template(request):
             description=tpl["desc"],
             theme_preset=tpl.get("theme", "classic_linen"),
             is_quiz=tpl.get("is_quiz", False),
-            status="published",
+            status="draft",
         )
 
         raw_sections = tpl.get("sections") or [
@@ -651,6 +658,7 @@ def _question_payload(q):
         "max_selections": q.max_selections,
         "has_other_option": q.has_other_option,
         "shuffle_options": q.shuffle_options,
+        "answer_count": getattr(q, "answer_count", 0),
         "options": [
             {
                 "id": opt.pk,
@@ -682,9 +690,10 @@ def form_editor(request, pk):
     )
 
     sections_data = []
-    for s in form.sections.prefetch_related(
-        "questions__options", "questions__grid_rows", "questions__grid_columns"
-    ).all():
+    q_qs = FormQuestion.objects.annotate(answer_count=Count("answers")).prefetch_related(
+        "options", "grid_rows", "grid_columns"
+    )
+    for s in form.sections.prefetch_related(Prefetch("questions", queryset=q_qs)).all():
         sections_data.append({
             "id": s.pk,
             "title": s.title,
@@ -890,8 +899,14 @@ def form_autosave_api(request, pk):
                     _sync_children(q.grid_columns.all(), FormGridColumn, q, q_data.get("columns", q_data.get("grid_columns")),
                                    lambda i: f"Column {i + 1}", col_id_map)
 
+            removed_qs = form.questions.exclude(pk__in=seen_question_ids)
+            if not _as_bool(data.get("confirm_delete_answers")) and QuestionResponse.objects.filter(question__in=removed_qs).exists():
+                return JsonResponse({
+                    "status": "confirm_required",
+                    "message": "One or more deleted questions already have responses. Confirm deletion to proceed.",
+                }, status=409)
             form.sections.exclude(pk__in=seen_section_ids).delete()
-            form.questions.exclude(pk__in=seen_question_ids).delete()
+            removed_qs.delete()
             form.questions.filter(section=None).delete()
 
         form.total_points = sum(q.points for q in form.questions.all())
@@ -1142,8 +1157,25 @@ EXCEL_TYPE_ALIASES = {
     "checkboxes": "checkboxes",
     "short_answer": "short_answer",
     "short answer": "short_answer",
+    "text": "short_answer",
     "paragraph": "paragraph",
+    "long_answer": "paragraph",
+    "long answer": "paragraph",
     "dropdown": "dropdown",
+    "select": "dropdown",
+    "email": "email",
+    "phone": "phone",
+    "phone_number": "phone",
+    "phone number": "phone",
+    "linear_scale": "linear_scale",
+    "linear scale": "linear_scale",
+    "scale": "linear_scale",
+    "rating": "linear_scale",
+    "date": "date",
+    "time": "time",
+    "file_upload": "file_upload",
+    "file upload": "file_upload",
+    "file": "file_upload",
 }
 EXCEL_CHOICE_TYPES = {"multiple_choice", "checkboxes", "dropdown"}
 EXCEL_BRANCH_TYPES = {"multiple_choice", "dropdown"}
@@ -2102,14 +2134,21 @@ def form_delete_single_response(request, pk, resp_id):
     return redirect("form_responses_view", pk=form.pk)
 
 
-def _export_rows(form):
+def _export_rows(form, date_from=None, date_to=None, filter_section=None):
     questions = list(_ordered_questions(form))
+    if filter_section:
+        questions = [q for q in questions if q.section_id == filter_section.pk]
     headers = ["Submission ID", "Submitted", "Edited", "Respondent Email"]
     if form.is_quiz:
         headers.extend(["Score", "Total Points", "Percentage"])
     headers.extend(q.title for q in questions)
     yield headers
-    responses = form.responses.filter(is_complete=True).prefetch_related(
+    responses = form.responses.filter(is_complete=True)
+    if date_from:
+        responses = responses.filter(submitted_at__date__gte=date_from)
+    if date_to:
+        responses = responses.filter(submitted_at__date__lte=date_to)
+    responses = responses.prefetch_related(
         "answers__question__grid_rows", "answers__question__grid_columns", "answers__selected_options",
     )
     for resp in responses:
@@ -2133,11 +2172,12 @@ def _export_rows(form):
 
 @login_required
 def form_export_csv(request, pk):
-    """Exports all submissions to CSV."""
+    """Exports filtered submissions to CSV."""
     form = _owned_form(request, pk)
+    date_from, date_to, filter_section = _parse_response_filters(request, form)
     output = io.StringIO()
     writer = csv.writer(output)
-    for row in _export_rows(form):
+    for row in _export_rows(form, date_from=date_from, date_to=date_to, filter_section=filter_section):
         writer.writerow(row)
     res = HttpResponse(output.getvalue(), content_type="text/csv")
     res["Content-Disposition"] = f'attachment; filename="form_{form.id}_responses.csv"'
@@ -2150,9 +2190,12 @@ def _safe_excel_val(value):
     return value
 
 
+MAX_EXPORTS_PER_FORM = 10
+
+
 @login_required
 def form_export_excel(request, pk):
-    """Exports filtered responses + per-question summary to .xlsx, saves to MEDIA_ROOT/exports/<form_id>/, and records ExportFile."""
+    """Exports filtered responses + per-question summary to .xlsx, reuses identical recent export, saves to MEDIA_ROOT/exports/<form_id>/, and caps history."""
     form = _owned_form(request, pk)
     date_from, date_to, filter_section = _parse_response_filters(request, form)
 
@@ -2168,6 +2211,24 @@ def form_export_excel(request, pk):
     responses_list = list(responses.prefetch_related(
         "answers__question__grid_rows", "answers__question__grid_columns", "answers__selected_options",
     ))
+
+    # Reuse existing identical export if form hasn't changed and response count matches
+    media_root = Path(settings.MEDIA_ROOT).resolve()
+    existing = form.export_files.filter(
+        date_from=date_from,
+        date_to=date_to,
+        section=filter_section,
+        row_count=len(responses_list),
+        created_at__gte=form.updated_at,
+    ).first()
+    if existing:
+        existing_path = (media_root / existing.file_path).resolve()
+        if str(existing_path).startswith(str(media_root)) and existing_path.is_file():
+            return HttpResponse(
+                existing_path.read_bytes(),
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers={"Content-Disposition": f'attachment; filename="{existing.filename}"'},
+            )
 
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -2214,7 +2275,8 @@ def form_export_excel(request, pk):
             ws_sum.append([_safe_excel_val(q.title), q.get_question_type_display(), "Total Answered", item["total_answered"], ""])
 
     stamp = timezone.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
-    filename = f"form_{form.pk}_responses_{stamp}.xlsx"
+    safe_title = re.sub(r"[^A-Za-z0-9_-]+", "_", (form.title or "form").strip()).strip("_")[:50] or "form"
+    filename = f"{safe_title}_{form.share_code}_{stamp}.xlsx"
     rel_path = f"exports/{form.pk}/{filename}"
     abs_path = Path(settings.MEDIA_ROOT) / rel_path
     abs_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2237,12 +2299,41 @@ def form_export_excel(request, pk):
         section=filter_section,
     )
 
+    # Enforce retention limit: keep only the latest MAX_EXPORTS_PER_FORM files per form
+    stale_exports = list(form.export_files.order_by("-created_at", "-id")[MAX_EXPORTS_PER_FORM:])
+    for stale in stale_exports:
+        stale_path = (media_root / stale.file_path).resolve()
+        if str(stale_path).startswith(str(media_root)) and stale_path.is_file():
+            try:
+                stale_path.unlink()
+            except OSError:
+                pass
+        stale.delete()
+
     res = HttpResponse(
         payload,
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
     res["Content-Disposition"] = f'attachment; filename="{filename}"'
     return res
+
+
+@login_required
+@require_POST
+def form_export_delete(request, pk, export_id):
+    """Deletes a saved ExportFile record and removes its .xlsx file from MEDIA_ROOT."""
+    form = _owned_form(request, pk)
+    exp = get_object_or_404(ExportFile, pk=export_id, form=form)
+    media_root = Path(settings.MEDIA_ROOT).resolve()
+    target = (media_root / exp.file_path).resolve()
+    if str(target).startswith(str(media_root)) and target.is_file():
+        try:
+            target.unlink()
+        except OSError:
+            pass
+    exp.delete()
+    messages.success(request, f"Deleted export '{exp.filename}'.")
+    return redirect(reverse("form_responses_view", args=[form.pk]) + "?tab=exports")
 
 
 @login_required

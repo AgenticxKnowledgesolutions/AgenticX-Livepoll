@@ -18,7 +18,6 @@
       </label>
       <span id="accepting-note" class="fr-note" {% if form.is_accepting or not form.accepting_responses %}hidden{% endif %}>Closed by status, deadline or response limit. Check Settings.</span>
       <a href="{% url 'form_present' form.pk %}" target="_blank" rel="noopener" class="btn small">Present live</a>
-      <a href="{% url 'form_export_csv' form.pk %}" class="btn secondary small">CSV</a>
       <a href="{% url 'form_export_excel' form.pk %}{% if date_from or date_to or filter_section_id %}?date_from={{ date_from }}&amp;date_to={{ date_to }}&amp;section_id={{ filter_section_id }}{% endif %}" class="btn secondary small">Export to Excel</a>
       <button type="button" class="btn secondary small" onclick="switchResponseTab('exports')">Saved exports ({{ export_files|length }})</button>
       <button type="button" onclick="window.print()" class="btn secondary small">Print</button>
@@ -155,10 +154,9 @@
   <div id="tab-exports-content" class="resp-tab-panel fe-card fr-export-history" {% if total_responses > 0 %}hidden{% endif %}>
     <div class="fr-q-head">
       <div>
-        <span class="fe-label">Saved on server (media/exports/{{ form.pk }}/)</span>
+        <span class="fe-label">Saved on server (media/exports/{{ form.pk }}/, max 10 kept)</span>
         <h3>Saved exports</h3>
       </div>
-      <a href="{% url 'form_export_excel' form.pk %}{% if date_from or date_to or filter_section_id %}?date_from={{ date_from }}&amp;date_to={{ date_to }}&amp;section_id={{ filter_section_id }}{% endif %}" class="btn small">Export &amp; Save to PC (.xlsx)</a>
     </div>
     {% if export_files %}
       <div class="fe-excel-table-wrap">
@@ -182,7 +180,13 @@
                   {% endif %}
                 </td>
                 <td>{{ exp.file_size|filesizeformat }}</td>
-                <td><a href="{% url 'form_export_download' form.pk exp.pk %}" class="btn secondary small">Download</a></td>
+                <td style="white-space:nowrap;">
+                  <a href="{% url 'form_export_download' form.pk exp.pk %}" class="btn secondary small">Download</a>
+                  <form method="post" action="{% url 'form_export_delete' form.pk exp.pk %}" style="display:inline;" onsubmit="return confirm('Delete saved export {{ exp.filename }}?');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn secondary small fr-danger">Delete</button>
+                  </form>
+                </td>
               </tr>
             {% endfor %}
           </tbody>

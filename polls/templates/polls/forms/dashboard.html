@@ -96,10 +96,10 @@
 
   <section class="list-toolbar" aria-label="Filter and search forms">
     <nav class="filter-pills" aria-label="Status">
-      <a href="?status=all{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'all' %} class="is-active" aria-current="page"{% endif %}>Active ({% if active_count is not None %}{{ active_count }}{% else %}{{ forms.count }}{% endif %})</a>
-      <a href="?status=published{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'published' %} class="is-active" aria-current="page"{% endif %}>Published</a>
-      <a href="?status=draft{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'draft' %} class="is-active" aria-current="page"{% endif %}>Drafts</a>
-      <a href="?status=archived{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'archived' %} class="is-active" aria-current="page"{% endif %}>Archived ({% if archived_count is not None %}{{ archived_count }}{% else %}0{% endif %})</a>
+      <a href="?status=active{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'active' %} class="is-active" aria-current="page"{% endif %}>Active ({{ active_count }})</a>
+      <a href="?status=published{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'published' %} class="is-active" aria-current="page"{% endif %}>Published ({{ published_count }})</a>
+      <a href="?status=draft{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'draft' %} class="is-active" aria-current="page"{% endif %}>Drafts ({{ draft_count }})</a>
+      <a href="?status=archived{% if query %}&q={{ query }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}"{% if status_filter == 'archived' %} class="is-active" aria-current="page"{% endif %}>Archived ({{ archived_count }})</a>
     </nav>
     <div class="toolbar-actions">
       <form method="get" action="." class="search-input-form" role="search">
@@ -145,18 +145,15 @@
             <div class="row-menu-wrap">
               <button type="button" class="btn secondary small" onclick="toggleMenu('menu-{{ f.pk }}', event)" aria-haspopup="true" aria-label="More options for {{ f.title }}" title="More options" style="padding:0 10px;">⋮</button>
               <div id="menu-{{ f.pk }}" class="form-card-menu" role="menu">
-                <a role="menuitem" href="{% url 'public_form_view' f.share_code %}?preview=1" target="_blank" rel="noopener">Preview</a>
                 <button type="button" role="menuitem" onclick="openShareModal('{{ f.title|escapejs }}', '{{ request.scheme }}://{{ request.get_host }}{% url 'public_form_view' f.share_code %}');">Share</button>
                 <form method="post" action="{% url 'form_toggle_publish' f.pk %}">
                   {% csrf_token %}
                   <input type="hidden" name="next" value="{{ request.get_full_path }}">
                   <button type="submit" role="menuitem">{% if f.status == 'published' %}Unpublish{% else %}Publish{% endif %}</button>
                 </form>
-                <a role="menuitem" href="{% url 'form_present' f.pk %}" target="_blank" rel="noopener">Present live</a>
                 <button type="button" role="menuitem" onclick="openRenameModal({{ f.pk }}, '{{ f.title|escapejs }}')">Rename</button>
                 <form method="post" action="{% url 'form_duplicate' f.pk %}">{% csrf_token %}<button type="submit" role="menuitem">Duplicate</button></form>
-                <form method="post" action="{% url 'form_toggle_archive' f.pk %}">{% csrf_token %}<button type="submit" role="menuitem">{% if f.status == 'archived' %}Restore{% else %}Archive{% endif %}</button></form>
-                <button type="button" role="menuitem" class="is-danger" onclick="openDeleteModal({{ f.pk }}, '{{ f.title|escapejs }}')">Delete</button>
+                <button type="button" role="menuitem" class="is-danger" onclick="event.stopPropagation(); document.querySelectorAll('.form-card-menu').forEach(m => m.style.display = 'none'); openDeleteModal({{ f.pk }}, '{{ f.title|escapejs }}')">Delete</button>
               </div>
             </div>
           </div></td>
@@ -193,7 +190,7 @@
 </div>
 
 <!-- Modal: Delete Confirmation -->
-<div id="delete-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.5);z-index:9999;align-items:center;justify-content:center;">
+<div id="delete-modal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,33,61,0.5);z-index:20000;align-items:center;justify-content:center;">
   <div style="background:#FFFFFF;border-radius:16px;padding:24px;width:90%;max-width:440px;box-shadow:0 12px 36px rgba(20,33,61,0.2);">
     <h3 style="font-size:1.2rem;color:#EF4444;margin:0 0 10px;">Delete Form</h3>
     <p style="font-size:0.9rem;color:#64748B;line-height:1.5;margin-bottom:20px;">

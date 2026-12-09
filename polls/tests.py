@@ -2903,6 +2903,45 @@ class FormExcelExportTests(TestCase):
                 self.assertEqual(self.client.get(reverse("form_export_excel", args=[self.form.pk])).status_code, 404)
                 self.assertEqual(self.client.get(reverse("form_export_download", args=[self.form.pk, exp.pk])).status_code, 404)
 
+    def test_export_reuses_identical_file_and_csv_respects_filters_and_delete(self):
+        import tempfile
+        from pathlib import Path
+        from django.test import override_settings
+        from .form_models import ExportFile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with override_settings(MEDIA_ROOT=tmp):
+                self.client.get(reverse("form_export_excel", args=[self.form.pk]))
+                self.client.get(reverse("form_export_excel", args=[self.form.pk]))
+                self.assertEqual(ExportFile.objects.filter(form=self.form).count(), 1)
+
+                # CSV section filter excludes Notes from Sec 2
+                csv_s1 = self.client.get(reverse("form_export_csv", args=[self.form.pk]), {"section_id": self.s1.pk}).content.decode()
+                self.assertIn("Skills", csv_s1)
+                self.assertNotIn("Notes", csv_s1)
+
+                # Delete export removes record and file
+                exp = ExportFile.objects.get(form=self.form)
+                fpath = Path(tmp) / exp.file_path
+                self.assertTrue(fpath.is_file())
+                del_res = self.client.post(reverse("form_export_delete", args=[self.form.pk, exp.pk]))
+                self.assertEqual(del_res.status_code, 302)
+                self.assertFalse(ExportFile.objects.filter(pk=exp.pk).exists())
+                self.assertFalse(fpath.exists())
+
+    def test_autosave_blocks_unconfirmed_delete_of_question_with_answers(self):
+        payload = {
+            "title": self.form.title,
+            "description": "",
+            "sections": [
+                {"id": self.s1.pk, "title": self.s1.title, "questions": []},
+                {"id": self.s2.pk, "title": self.s2.title, "questions": [{"id": self.q_txt.pk, "title": "Notes", "question_type": "short_answer"}]},
+            ],
+        }
+        res = self.client.post(reverse("form_autosave_api", args=[self.form.pk]), data=json.dumps(payload), content_type="application/json")
+        self.assertEqual(res.status_code, 409)
+        self.assertTrue(self.form.questions.filter(pk=self.q_cb.pk).exists())
+
 
 class SecurityRegressionTests(TestCase):
     """Media exposure, dashboard XSS, leaderboard ownership, form-submit rate limit and one-response constraint."""

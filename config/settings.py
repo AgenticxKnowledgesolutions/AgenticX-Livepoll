@@ -95,6 +95,8 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
+            "CONN_MAX_AGE": 60,
+            "OPTIONS": {"timeout": 20},
         }
     }
 
@@ -136,6 +138,7 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+WHITENOISE_MAX_AGE = 0 if DEBUG else 86400
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 

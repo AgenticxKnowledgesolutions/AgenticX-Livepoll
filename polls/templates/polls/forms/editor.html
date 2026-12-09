@@ -9,7 +9,7 @@
   <div class="form-editor-topbar fe-topbar">
     <div class="fe-topbar-main">
       <div class="fe-topbar-left">
-        <a href="{% url 'forms_dashboard' %}" class="fe-back" title="Back to Forms">← Forms</a>
+        <a href="{% url 'forms_dashboard' %}" class="fe-back" id="editor-back-link" title="Back to Forms" onclick="return handleEditorBack(event)">← Forms</a>
         <input type="text" id="topbar-title-input" class="fe-title-input" value="{{ form.title }}" placeholder="Untitled form" aria-label="Form title" maxlength="255">
         <button type="button" class="fe-icon-btn fe-folder-btn" onclick="openFolderModal()" title="Move to folder" aria-label="Move to folder">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -242,6 +242,22 @@
       <a class="fe-link" href="{% url 'form_responses_view' form.pk %}?tab=exports" target="_blank" rel="noopener" style="margin-right:auto">Saved exports</a>
       <button type="button" class="btn secondary small" onclick="closeFolderModal()">Cancel</button>
       <button type="button" class="btn small" id="folder-move-btn" onclick="moveFormToFolder()" disabled>Move</button>
+    </div>
+  </div>
+</div>
+
+<!-- SAVE AS DRAFT ON BACK -->
+<div id="leave-draft-modal" class="fe-modal" hidden role="dialog" aria-modal="true" aria-labelledby="leave-draft-title">
+  <div class="fe-modal-box fe-modal-sm">
+    <div class="fe-modal-head">
+      <h2 id="leave-draft-title">Save as draft?</h2>
+      <button type="button" class="fe-x" onclick="closeLeaveDraftModal()" aria-label="Close">✕</button>
+    </div>
+    <p class="fe-muted">This form is not published yet. Do you want to save it as a draft before going back?</p>
+    <div class="fe-modal-foot">
+      <button type="button" class="btn secondary small" onclick="closeLeaveDraftModal()">Cancel</button>
+      <button type="button" class="btn secondary small fr-danger" id="discard-draft-btn" onclick="discardDraftAndLeave()">No, discard</button>
+      <button type="button" class="btn small" id="save-draft-btn" onclick="saveDraftAndLeave()">Yes, save as draft</button>
     </div>
   </div>
 </div>
@@ -705,9 +721,16 @@ function moveQuestion(sIdx, qIdx, delta) {
   focusCard(active.s, active.q, '[data-act="' + (delta < 0 ? 'up' : 'down') + '"]');
 }
 
+let confirmDeleteAnswers = false;
 function deleteQuestion(sIdx, qIdx) {
   const q = qq(sIdx, qIdx);
-  if (!isTemp(real(q.id)) && !confirm('Delete "' + (q.title || 'this question') + '"? Answers already collected for it will be deleted too.')) return;
+  if (!isTemp(real(q.id))) {
+    const msg = (q.answer_count > 0)
+      ? 'Delete "' + (q.title || 'this question') + '"? It has ' + q.answer_count + ' collected response(s) that will be permanently deleted.'
+      : 'Delete "' + (q.title || 'this question') + '"? Answers already collected for it will be deleted too.';
+    if (!confirm(msg)) return;
+    confirmDeleteAnswers = true;
+  }
   sec(sIdx).questions.splice(qIdx, 1);
   active = null;
   changed(true);
@@ -755,7 +778,20 @@ function setType(q, type) {
 
 const container = document.getElementById('sections-container');
 
+function isDefaultLabel(f, val) {
+  const v = String(val || '').trim();
+  if (f === 'sec_title') return /^(Section \d+|Untitled Section)$/i.test(v);
+  if (f === 'title') return /^(Untitled Question|Question \d+)$/i.test(v);
+  if (f === 'opt') return /^Option \d+$/i.test(v);
+  return false;
+}
+
 container.addEventListener('focusin', e => {
+  const f = e.target.dataset && e.target.dataset.f;
+  if (['sec_title', 'title', 'opt'].includes(f) && isDefaultLabel(f, e.target.value)) {
+    e.target.dataset.defaultFallback = e.target.value;
+    e.target.value = '';
+  }
   const card = e.target.closest('.fe-q');
   if (!card) return;
   const s = +card.dataset.s, q = +card.dataset.q;
@@ -764,6 +800,25 @@ container.addEventListener('focusin', e => {
     card.classList.add('is-active');
     active = { s, q };
     placeAddbar();
+  }
+});
+
+container.addEventListener('focusout', e => {
+  const f = e.target.dataset && e.target.dataset.f;
+  const fallback = e.target.dataset && e.target.dataset.defaultFallback;
+  if (fallback != null) {
+    delete e.target.dataset.defaultFallback;
+    if (e.target.value.trim() === '') {
+      e.target.value = fallback;
+      const secEl = e.target.closest('.fe-section');
+      const card = e.target.closest('.fe-q');
+      if (f === 'sec_title' && secEl) sec(+secEl.dataset.s).title = fallback;
+      else if (f === 'title' && card) qq(+card.dataset.s, +card.dataset.q).title = fallback;
+      else if (f === 'opt' && card) {
+        const optWrap = e.target.closest('[data-o]');
+        if (optWrap) qq(+card.dataset.s, +card.dataset.q).options[+optWrap.dataset.o].text = fallback;
+      }
+    }
   }
 });
 container.addEventListener('click', e => {
@@ -1041,6 +1096,23 @@ function initSortables() {
 /* ---------------- title / description ---------------- */
 const topbarTitleInput = document.getElementById('topbar-title-input');
 const formTitleInput = document.getElementById('form-title-input');
+[topbarTitleInput, formTitleInput].forEach(inp => {
+  inp.addEventListener('focus', () => {
+    if (inp.value.trim().toLowerCase() === 'untitled form') {
+      inp.dataset.defaultFallback = inp.value;
+      inp.value = '';
+    }
+  });
+  inp.addEventListener('blur', () => {
+    const fb = inp.dataset.defaultFallback;
+    if (fb != null) {
+      delete inp.dataset.defaultFallback;
+      if (inp.value.trim() === '') {
+        topbarTitleInput.value = formTitleInput.value = FORM_DATA.title = fb;
+      }
+    }
+  });
+});
 topbarTitleInput.addEventListener('input', () => { formTitleInput.value = topbarTitleInput.value; FORM_DATA.title = topbarTitleInput.value; scheduleSave(); });
 formTitleInput.addEventListener('input', () => { topbarTitleInput.value = formTitleInput.value; FORM_DATA.title = formTitleInput.value; scheduleSave(); });
 document.getElementById('form-description-input').addEventListener('input', e => { FORM_DATA.description = e.target.value; scheduleSave(); });
@@ -1066,11 +1138,12 @@ function ref(id, prefix) {
 }
 
 function buildPayload() {
-  return {
+  const payload = {
     title: FORM_DATA.title,
     description: FORM_DATA.description,
     theme_preset: FORM_DATA.theme,
     font_style: FORM_DATA.font_style,
+    confirm_delete_answers: confirmDeleteAnswers,
     sections: FORM_DATA.sections.map(s => Object.assign(ref(s.id), {
       title: s.title || '',
       description: s.description || '',
@@ -1099,6 +1172,8 @@ function buildPayload() {
       }))
     }))
   };
+  confirmDeleteAnswers = false;
+  return payload;
 }
 
 function remapIds() {
@@ -1397,6 +1472,36 @@ function switchImportTab(tab) {
   document.getElementById('imp-panel-excel').hidden = !isExcel;
   document.getElementById('imp-panel-form').hidden = isExcel;
 }
+function handleEditorBack(e) {
+  if (FORM_DATA.status !== 'draft') return true;
+  e.preventDefault();
+  openModal('leave-draft-modal');
+  return false;
+}
+function closeLeaveDraftModal() { closeModal('leave-draft-modal'); }
+function saveDraftAndLeave() {
+  const btn = document.getElementById('save-draft-btn');
+  btn.disabled = true;
+  const go = () => { dirty = false; window.location.href = '{% url "forms_dashboard" %}?status=draft'; };
+  if (dirty || saveTimer || saving) {
+    clearTimeout(saveTimer);
+    executeAutoSave();
+    setTimeout(go, 700);
+  } else {
+    go();
+  }
+}
+function discardDraftAndLeave() {
+  const btn = document.getElementById('discard-draft-btn');
+  btn.disabled = true;
+  fetch('{% url "form_delete" form.pk %}', {
+    method: 'POST',
+    headers: { 'X-CSRFToken': CSRF }
+  })
+    .then(() => { dirty = false; window.location.href = '{% url "forms_dashboard" %}'; })
+    .catch(() => { btn.disabled = false; showToast('Could not discard draft.', false); });
+}
+
 function openImportModal() {
   const e = document.getElementById('import-error'); if (e) e.hidden = true;
   const ee = document.getElementById('excel-import-error'); if (ee) ee.hidden = true;

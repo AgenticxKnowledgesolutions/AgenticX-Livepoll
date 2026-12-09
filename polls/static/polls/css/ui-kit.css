@@ -629,7 +629,7 @@ table { max-width: 100%; }
 .list-toolbar .search-input-form input { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--ux-line); border-radius: var(--ux-r-sm); padding: 0 14px; background: #fff; }
 .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .toolbar-actions form { margin: 0; }
-.list-card { padding: 8px; }
+.list-card { padding: 8px; overflow: visible !important; }
 .empty-card { text-align: center; padding: 40px 20px; display: grid; gap: 10px; justify-items: center; }
 .empty-card h2 { font-size: 1.15rem; margin: 0; }
 .empty-card p { margin: 0; max-width: 42ch; }

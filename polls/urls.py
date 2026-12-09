@@ -27,6 +27,7 @@ urlpatterns = [
     path("forms/<int:pk>/export.xls", forms_views.form_export_excel, name="form_export_excel"),
     path("forms/<int:pk>/export.xlsx", forms_views.form_export_excel, name="form_export_xlsx"),
     path("forms/<int:pk>/exports/<int:export_id>/download/", forms_views.form_export_download, name="form_export_download"),
+    path("forms/<int:pk>/exports/<int:export_id>/delete/", forms_views.form_export_delete, name="form_export_delete"),
     path("forms/<int:pk>/uploads/<int:answer_id>/", forms_views.form_upload_download, name="form_upload_download"),
     path("forms/<int:pk>/qr.svg", forms_views.form_qr_code, name="form_qr_code"),
     path("forms/<int:pk>/present/", forms_views.form_present, name="form_present"),
