@@ -1055,6 +1055,10 @@ function initSortables() {
       draggable: '.fe-section',
       animation: 150,
       ghostClass: 'is-dragging',
+      scroll: true,
+      forceAutoScrollFallback: true,
+      scrollSensitivity: 80,
+      scrollSpeed: 18,
       onEnd: () => {
         syncOrderFromDom();
         active = null;
@@ -1071,6 +1075,10 @@ function initSortables() {
       draggable: '.fe-q',
       animation: 150,
       ghostClass: 'is-dragging',
+      scroll: true,
+      forceAutoScrollFallback: true,
+      scrollSensitivity: 80,
+      scrollSpeed: 18,
       onEnd: () => {
         syncOrderFromDom();
         active = null;
